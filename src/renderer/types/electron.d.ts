@@ -62,6 +62,8 @@ export interface ElectronAPI {
   retryFailedRecording: (filePath: string) => Promise<boolean>;
   onRetryTranscription: (callback: (filePath: string) => void) => () => void;
   // File operations
+  setWidgetExpanded?: (expanded: boolean) => Promise<{ anchorX: 'left' | 'right'; anchorY: 'top' | 'bottom' }>;
+  showWidgetMenu?: () => Promise<boolean>;
   getPathForFile: (file: File) => string;
   readFileAsBase64: (filePath: string) => Promise<string>;
   // Diagnostic logging (renderer → main → main.log)

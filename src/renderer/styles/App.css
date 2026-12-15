@@ -1,163 +1,99 @@
+/* Floating widget: a 112×28 pill drawn into a transparent window. */
+html.widget-window,
+html.widget-window body {
+  background: transparent;
+}
+
 .widget {
   display: flex;
-  flex-direction: column;
   align-items: center;
   gap: 4px;
-  padding: 0;
   width: 100%;
   height: 100%;
+  padding: 0 3px;
+  border-radius: 14px;
+  background: var(--bg-secondary);
+  box-shadow: inset 0 0 0 1px var(--border-default);
+  overflow: hidden;
+  font-size: 11px;
+  user-select: none;
 }
 
-/* Orbit buttons: smooth fade transition */
-.stats-button,
-.hide-button,
-.settings-button,
-.info-button {
-  transition: color 0.2s ease, background 0.2s ease, opacity 0.2s ease;
-}
-
-/* Hide orbit buttons during recording and transcribing */
-.widget.recording .stats-button,
-.widget.recording .hide-button,
-.widget.recording .settings-button,
-.widget.recording .info-button,
-.widget.transcribing .stats-button,
-.widget.transcribing .hide-button,
-.widget.transcribing .settings-button,
-.widget.transcribing .info-button {
-  opacity: 0;
-  pointer-events: none;
+/* Parked at the right screen edge the strip grows leftwards: mirror it so the
+   mic button stays where it was. */
+.widget.anchor-right {
+  flex-direction: row-reverse;
 }
 
 .widget.drag-over {
-  outline: 2px solid var(--color-success, #4caf50);
-  outline-offset: -2px;
-  background: rgba(76, 175, 80, 0.1);
+  box-shadow: inset 0 0 0 2px var(--color-success);
 }
 
-.shortcut-hint-container {
-  position: absolute;
-  bottom: 1px;
-  left: 0;
-  right: 0;
-  display: flex;
-  justify-content: center;
-  overflow: hidden;
-  pointer-events: none;
-  user-select: none;
-  z-index: 5;
-}
-
-.shortcut-hint {
-  display: block;
-  font-size: 9px;
-  color: var(--text-tertiary, #666);
-  white-space: nowrap;
-  transform: translateX(0);
-  opacity: 1;
-  transition: transform 0.4s ease, opacity 0.4s ease;
-}
-
-.shortcut-hint.sliding {
-  transform: translateX(-100%);
-  opacity: 0;
-}
-
-.version-hint {
-  position: absolute;
-  top: 2px;
-  right: 4px;
-  font-size: 7px;
-  color: var(--text-tertiary, #555);
-  pointer-events: none;
-  user-select: none;
-  z-index: 5;
-  opacity: 0.6;
-}
-
-.drag-handle {
-  width: 100%;
-  display: flex;
-  justify-content: center;
-  padding: 6px 0;
-  -webkit-app-region: drag;
-  user-select: none;
-}
-
-.grip-dots {
-  display: block;
-  width: 18px;
-  height: 6px;
-  background-image: radial-gradient(circle, #666 1.5px, transparent 1.5px);
-  background-size: 6px 6px;
-  background-position: 0 0;
-  opacity: 0.8;
-}
-
-.drag-handle:hover .grip-dots {
-  opacity: 1;
-  background-image: radial-gradient(circle, #888 1.5px, transparent 1.5px);
-}
-
-.mic-button-container {
-  position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
+/* ---------- mic button ---------- */
 
 .mic-button {
-  width: 56px;
-  height: 56px;
-  border-radius: 50%;
+  position: relative;
+  flex-shrink: 0;
+  width: 22px;
+  height: 22px;
   border: none;
-  background: var(--color-mic-idle, #3a3a3a);
-  color: var(--text-primary, #e0e0e0);
-  cursor: pointer;
+  border-radius: 50%;
+  padding: 0;
   display: flex;
   align-items: center;
   justify-content: center;
-  transition: background 0.2s ease, transform 0.1s ease;
+  cursor: pointer;
+  background: var(--color-mic-idle);
+  color: var(--text-primary);
+  transition: background 0.2s ease, filter 0.15s ease, transform 0.1s ease;
   -webkit-appearance: none;
   appearance: none;
   outline: none;
   -webkit-app-region: no-drag;
-  position: relative;
 }
 
 .mic-button:hover {
-  background: #4a4a4a;
+  filter: brightness(1.12);
 }
 
 .mic-button:active {
-  transform: scale(0.95);
+  transform: scale(0.94);
 }
 
-.mic-button:disabled {
-  cursor: not-allowed;
-  opacity: 0.7;
+.mic-button:focus-visible {
+  box-shadow: 0 0 0 2px var(--accent-primary);
 }
 
 .mic-button.recording {
-  background: #f44336;
-  color: #1a1a1a;
-  animation: pulse 1.5s ease-in-out infinite;
+  background: var(--color-recording);
+  color: var(--text-inverse);
+  animation: breathe 1.5s ease-in-out infinite;
 }
 
 .mic-button.transcribing {
-  background: #ff9800;
-  color: #1a1a1a;
+  background: var(--color-transcribing);
+  color: var(--text-inverse);
 }
 
-.mic-button.transcribing:hover {
-  background: #f57c00;
+.mic-button.success {
+  background: var(--color-success);
+  color: var(--text-inverse);
+}
+
+.spinner {
+  width: 12px;
+  height: 12px;
+  border: 2px solid currentColor;
+  border-top-color: transparent;
+  border-radius: 50%;
+  animation: spin 1s linear infinite;
+  transition: opacity 0.15s ease;
 }
 
 .cancel-icon {
   position: absolute;
-  font-size: 20px;
+  font-size: 11px;
   font-weight: bold;
-  color: #1a1a1a;
   opacity: 0;
   transition: opacity 0.15s ease;
   pointer-events: none;
@@ -168,17 +104,164 @@
 }
 
 .mic-button.transcribing:hover .spinner {
-  opacity: 0.3;
-}
-
-.mic-button.success {
-  background: var(--color-success, #4caf50);
-  color: #1a1a1a;
-  animation: successFade 5s ease-out forwards;
+  opacity: 0.25;
 }
 
 .checkmark-icon {
   animation: checkmarkPop 0.3s ease-out;
+}
+
+/* ---------- status line ---------- */
+
+.strip-body {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  -webkit-app-region: drag;
+  cursor: grab;
+}
+
+.strip-body.interactive {
+  -webkit-app-region: no-drag;
+  cursor: default;
+}
+
+.strip-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-secondary);
+}
+
+.strip-text.shortcut-hint {
+  color: var(--text-tertiary);
+  letter-spacing: 0.5px;
+}
+
+.strip-text.success {
+  color: var(--color-success);
+  font-weight: 600;
+}
+
+.strip-recording {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.level-meter {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 12px;
+}
+
+.level-bar {
+  width: 3px;
+  border-radius: 1px;
+  background: var(--color-tachometer-bg);
+  transition: background 0.1s ease;
+}
+
+.level-bar:nth-child(1) { height: 4px; }
+.level-bar:nth-child(2) { height: 6px; }
+.level-bar:nth-child(3) { height: 8px; }
+.level-bar:nth-child(4) { height: 10px; }
+.level-bar:nth-child(5) { height: 12px; }
+
+.level-bar.on { background: var(--color-tachometer-low); }
+.level-bar.on:nth-child(4) { background: var(--color-tachometer-mid); }
+.level-bar.on:nth-child(5) { background: var(--color-tachometer-high); }
+
+.strip-elapsed {
+  font-variant-numeric: tabular-nums;
+  color: var(--color-recording);
+  font-weight: 600;
+}
+
+.flash-message {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  font-size: 10px;
+  font-weight: 600;
+  animation: fadeIn 0.15s ease;
+}
+
+.flash-message.success {
+  color: var(--color-success);
+}
+
+.flash-message.error {
+  color: var(--color-error);
+}
+
+.flash-message.clickable {
+  cursor: pointer;
+}
+
+.flash-message.clickable:hover .flash-text {
+  text-decoration: underline;
+}
+
+.flash-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.retry-hint,
+.detail-hint {
+  flex-shrink: 0;
+  font-size: 9px;
+  font-weight: 400;
+  opacity: 0.8;
+}
+
+/* ---------- menu button ---------- */
+
+.menu-button {
+  flex-shrink: 0;
+  width: 18px;
+  height: 22px;
+  border: none;
+  border-radius: 4px;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  color: var(--text-tertiary);
+  cursor: pointer;
+  -webkit-app-region: no-drag;
+}
+
+.menu-button:hover {
+  color: var(--text-primary);
+  background: var(--bg-hover);
+}
+
+/* ---------- animations ---------- */
+
+@keyframes breathe {
+  0%,
+  100% {
+    filter: brightness(1);
+  }
+  50% {
+    filter: brightness(1.18);
+  }
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 @keyframes checkmarkPop {
@@ -195,93 +278,11 @@
   }
 }
 
-@keyframes successFade {
-  0% {
-    background: var(--color-success, #4caf50);
-  }
-  70% {
-    background: var(--color-success, #4caf50);
-  }
-  100% {
-    background: var(--color-mic-idle, #3a3a3a);
-  }
-}
-
-@keyframes pulse {
-  0%, 100% {
-    box-shadow: 0 0 0 0 rgba(244, 67, 54, 0.4);
-  }
-  50% {
-    box-shadow: 0 0 0 15px rgba(244, 67, 54, 0);
-  }
-}
-
-.spinner {
-  width: 24px;
-  height: 24px;
-  border: 3px solid #1a1a1a;
-  border-top-color: transparent;
-  border-radius: 50%;
-  animation: spin 1s linear infinite;
-  transition: opacity 0.15s ease;
-}
-
-@keyframes spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
-.flash-message {
-  position: absolute;
-  bottom: -30px;
-  left: 50%;
-  transform: translateX(-50%);
-  background: #2a2a2a;
-  color: #e0e0e0;
-  padding: 4px 12px;
-  border-radius: 4px;
-  font-size: 12px;
-  white-space: nowrap;
-  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.3);
-  animation: fadeIn 0.2s ease;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.flash-message.success {
-  background: #2e7d32;
-  color: #fff;
-}
-
-.flash-message.error {
-  background: #c62828;
-  color: #fff;
-}
-
-.flash-message.error.clickable {
-  cursor: pointer;
-}
-
-.flash-message.error.clickable:hover {
-  background: #d32f2f;
-}
-
-.retry-hint,
-.detail-hint {
-  font-size: 10px;
-  opacity: 0.8;
-  margin-left: 4px;
-}
-
 @keyframes fadeIn {
   from {
     opacity: 0;
-    transform: translateX(-50%) translateY(5px);
   }
   to {
     opacity: 1;
-    transform: translateX(-50%) translateY(0);
   }
 }

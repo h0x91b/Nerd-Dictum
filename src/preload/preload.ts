@@ -76,6 +76,9 @@ contextBridge.exposeInMainWorld('electronAPI', {
       ipcRenderer.removeListener('retry-transcription', listener);
     };
   },
+  // Floating widget
+  setWidgetExpanded: (expanded: boolean) => ipcRenderer.invoke('widget-set-expanded', expanded),
+  showWidgetMenu: () => ipcRenderer.invoke('widget-show-menu'),
   // File operations
   getPathForFile: (file: File) => webUtils.getPathForFile(file),
   readFileAsBase64: (filePath: string) => ipcRenderer.invoke('read-file-as-base64', filePath),

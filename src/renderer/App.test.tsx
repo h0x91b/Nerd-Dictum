@@ -261,13 +261,13 @@ describe('App', () => {
     expect(widget).toBeDefined();
   });
 
-  it('should render settings button', async () => {
+  it('should render the menu button that replaces the corner buttons', async () => {
     await act(async () => {
       render(<App />);
     });
 
-    const settingsButton = screen.getByRole('button', { name: /open settings/i });
-    expect(settingsButton).toBeDefined();
+    const menuButton = screen.getByRole('button', { name: /open menu/i });
+    expect(menuButton).toBeDefined();
   });
 
   describe('error handling', () => {
@@ -297,7 +297,7 @@ describe('App', () => {
       await waitFor(() => {
         const errorMessage = screen.getByText('Microphone access denied');
         expect(errorMessage).toBeDefined();
-        expect(errorMessage.className).toContain('error');
+        expect(errorMessage.closest('.flash-message')?.className).toContain('error');
       });
     });
 

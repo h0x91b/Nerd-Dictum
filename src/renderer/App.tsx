@@ -4,11 +4,7 @@ import { AudioRecorder, AudioRecorderOptions, DEFAULT_SILENCE_DURATION_MS } from
 import { transcribeAudio, TranscribeOptions, TranscriptionCancelledError } from '../lib/gemini';
 import { classifyError, ClassifiedError } from '../lib/errors';
 import { playStartSound, playSuccessSound, playErrorSound } from '../lib/sounds';
-import { SettingsButton } from './components/Settings';
-import { InfoButton } from './components/InfoButton';
-import { HideButton } from './components/HideButton';
-import { StatsButton } from './components/StatsButton';
-import { AudioLevelRing } from './components/AudioLevelRing';
+import { StripWidget } from './components/StripWidget';
 import type { AppSettings, ErrorDetail } from './types/electron';
 
 const MESSAGE_TIMEOUT_MS = 2000;
@@ -74,6 +70,7 @@ function mimeTypeForPath(filePath: string): string | undefined {
 }
 
 type AppState = 'idle' | 'recording' | 'transcribing' | 'success';
+
 type MessageType = 'success' | 'error';
 
 interface FlashMessage {
@@ -90,6 +87,7 @@ export function App() {
   const [appVersion, setAppVersion] = useState<string>('');
   const [hotkey, setHotkey] = useState<string>('CommandOrControl+Shift+R');
   const [isDragOver, setIsDragOver] = useState(false);
+  const [recordingStartedAt, setRecordingStartedAt] = useState<number>(0);
   const audioLevelRef = useRef<number>(0); // For lerp smoothing
   const recorderRef = useRef<AudioRecorder | null>(null);
   const lastAudioRef = useRef<{ base64: string; mimeType?: string } | null>(null);
@@ -410,6 +408,7 @@ export function App() {
       window.electronAPI.pauseMedia();
       console.log('[Recording] Started');
       recordingStartTimeRef.current = Date.now();
+      setRecordingStartedAt(recordingStartTimeRef.current);
       window.electronAPI.trackEvent('recording_start');
       setState('recording');
     } catch (error) {
@@ -596,84 +595,19 @@ export function App() {
     };
   }, []);
 
+  const messageClick = message?.hasErrorDetail ? handleShowErrorDetail : message?.isRetryable ? handleRetry : undefined;
   return (
-    <div
-      ref={widgetRef}
-      className={`widget ${state}${isDragOver ? ' drag-over' : ''}`}
-    >
-      {appVersion && <span className="version-hint">{appVersion === 'dev' ? 'dev' : `v${appVersion}`}</span>}
-      <StatsButton />
-      <HideButton />
-      <InfoButton />
-      <SettingsButton />
-      <div className="shortcut-hint-container">
-        <span className="shortcut-hint">
-          {formatHotkeyCompact(hotkey)}
-        </span>
-      </div>
-      <div className="drag-handle">
-        <span className="grip-dots"></span>
-      </div>
-      <div className="mic-button-container">
-        {state === 'recording' && <AudioLevelRing level={audioLevel} />}
-        <button
-          className={`mic-button ${state}`}
-          onClick={handleToggleRecording}
-          aria-label={
-            state === 'idle' || state === 'success'
-              ? 'Start recording'
-              : state === 'recording'
-                ? 'Stop recording'
-                : 'Cancel transcription'
-          }
-          title={state === 'transcribing' ? 'Click to cancel' : undefined}
-        >
-          {state === 'transcribing' ? (
-            <>
-              <span className="spinner" />
-              <span className="cancel-icon" aria-hidden="true">✕</span>
-            </>
-          ) : state === 'success' ? (
-            <svg
-              viewBox="0 0 24 24"
-              fill="currentColor"
-              width="32"
-              height="32"
-              className="checkmark-icon"
-            >
-              <path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41L9 16.17z" />
-            </svg>
-          ) : (
-            <svg
-              viewBox="0 0 24 24"
-              fill="currentColor"
-              width="32"
-              height="32"
-            >
-              <path d="M12 14c1.66 0 3-1.34 3-3V5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 1.66 1.34 3 3 3zm-1-9c0-.55.45-1 1-1s1 .45 1 1v6c0 .55-.45 1-1 1s-1-.45-1-1V5zm6 6c0 2.76-2.24 5-5 5s-5-2.24-5-5H5c0 3.53 2.61 6.43 6 6.92V21h2v-3.08c3.39-.49 6-3.39 6-6.92h-2z" />
-            </svg>
-          )}
-        </button>
-      </div>
-      {message && (
-        <div
-          className={`flash-message ${message.type}${message.isRetryable || message.hasErrorDetail ? ' clickable' : ''}`}
-          onClick={message.hasErrorDetail ? handleShowErrorDetail : message.isRetryable ? handleRetry : undefined}
-          role={message.isRetryable || message.hasErrorDetail ? 'button' : undefined}
-          tabIndex={message.isRetryable || message.hasErrorDetail ? 0 : undefined}
-          onKeyDown={
-            message.hasErrorDetail
-              ? (e) => e.key === 'Enter' && handleShowErrorDetail()
-              : message.isRetryable
-                ? (e) => e.key === 'Enter' && handleRetry()
-                : undefined
-          }
-        >
-          {message.text}
-          {message.hasErrorDetail && <span className="detail-hint">(details)</span>}
-          {!message.hasErrorDetail && message.isRetryable && <span className="retry-hint">(tap to retry)</span>}
-        </div>
-      )}
-    </div>
+    <StripWidget
+      widgetRef={widgetRef}
+      state={state}
+      audioLevel={audioLevel}
+      message={message}
+      hotkeyLabel={formatHotkeyCompact(hotkey)}
+      appVersion={appVersion}
+      isDragOver={isDragOver}
+      recordingStartedAt={recordingStartedAt}
+      onToggle={handleToggleRecording}
+      onMessageClick={messageClick}
+    />
   );
 }

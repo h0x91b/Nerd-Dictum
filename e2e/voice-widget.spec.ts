@@ -16,7 +16,7 @@ test.describe('Voice Widget - UI', () => {
 
   test('should have drag handle visible', async ({ page }) => {
     // The drag handle should be present for window dragging
-    const dragHandle = page.locator('.drag-handle');
+    const dragHandle = page.locator('.strip-body');
     await expect(dragHandle).toBeVisible();
   });
 
