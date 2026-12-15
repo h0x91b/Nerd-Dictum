@@ -189,7 +189,12 @@ function buildCustomKeywordsSection(customKeywords?: string): string {
   return `\n\nUser keywords and corrections:\n${lines.join('\n')}\nPrefer the target term when audio matches an alias or is ambiguous. Preserve exact casing.`;
 }
 
-function buildPrompt(options?: TranscribeOptions): string {
+/**
+ * Builds the transcription prompt. Shared by every transcription backend
+ * (Gemini direct, OpenRouter) so all models get the same developer-oriented
+ * instructions.
+ */
+export function buildPrompt(options?: TranscribeOptions): string {
   let basePrompt: string;
 
   // If custom domain with custom hint, build a custom prompt
@@ -312,7 +317,7 @@ function getTimeoutForAttempt(attempt: number): number {
   return attempt === 0 ? INITIAL_TIMEOUT_MS : RETRY_TIMEOUT_MS;
 }
 
-function waitForRetryDelayMs(delayMs: number, signal?: AbortSignal): Promise<void> {
+export function waitForRetryDelayMs(delayMs: number, signal?: AbortSignal): Promise<void> {
   if (!signal) {
     return new Promise((resolve) => setTimeout(resolve, delayMs));
   }

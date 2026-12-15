@@ -84,6 +84,7 @@ Output: `release/` folder containing AppImage and `.deb` package.
 |---------------------|---------|-------------|
 | `GEMINI_API_KEY` | (required) | Google Gemini API key |
 | `GEMINI_MODEL` | `gemini-3.1-flash-lite` | AI model to use |
+| `OPENROUTER_API_KEY` | (optional) | OpenRouter API key, used only for OpenRouter models such as `openai/gpt-6.3-astra` |
 
 ## Technical Details
 

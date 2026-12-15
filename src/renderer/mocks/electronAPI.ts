@@ -6,6 +6,7 @@ import type { AppSettings, MicrophonePermissionStatus, StatsWithDerived, ErrorDe
 
 const defaultSettings: AppSettings = {
   apiKey: '',
+  openRouterApiKey: '',
   model: 'gemini-2.0-flash',
   languages: ['en', 'he', 'ru'],
   speechDomain: 'general',

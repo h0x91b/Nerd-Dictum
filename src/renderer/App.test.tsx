@@ -58,6 +58,7 @@ const createMockAudioWorkletNode = () => {
 
 const defaultSettings = {
   apiKey: 'test-api-key',
+  openRouterApiKey: '',
   model: 'gemini-3-flash-preview',
   languages: [] as string[],
   speechDomain: 'programming',
@@ -838,5 +839,82 @@ describe('App', () => {
         expect(readFileAsBase64).toHaveBeenCalledWith('/mock/failed-recordings/recording-test.wav');
       });
     });
+  });
+
+  describe('OpenRouter model', () => {
+    const originalFetch = globalThis.fetch;
+    const globals = globalThis as unknown as { AudioWorkletNode: unknown };
+    const originalWorkletNode = globals.AudioWorkletNode;
+
+    afterEach(() => {
+      globalThis.fetch = originalFetch;
+      globals.AudioWorkletNode = originalWorkletNode;
+    });
+
+    it('sends a WAV recording to OpenRouter with the OpenRouter key and low effort', async () => {
+      const fetchMock = mock(() =>
+        Promise.resolve(new Response(JSON.stringify({
+          choices: [{ message: { content: 'kubectl get pods' }, finish_reason: 'stop' }],
+        }), { status: 200 }))
+      );
+      globalThis.fetch = fetchMock as unknown as typeof fetch;
+      const copyToClipboard = mock(() => Promise.resolve(true));
+      window.electronAPI = createMockElectronAPI({
+        copyToClipboard,
+        getSettings: mock(() => Promise.resolve({
+          ...defaultSettings,
+          apiKey: '',
+          openRouterApiKey: 'or-test-key',
+          model: 'openai/gpt-6.3-astra',
+        })),
+      });
+
+      // Capture the recorder's worklet port (sound effects also create
+      // AudioContexts, so the shared mockWorkletPort is not reliable here)
+      let recorderPort: { onmessage: ((event: MessageEvent) => void) | null } | null = null;
+      globals.AudioWorkletNode = mock(() => {
+        const node = createMockAudioWorkletNode();
+        node.port = { onmessage: null };
+        recorderPort = node.port;
+        return node;
+      });
+
+      await act(async () => {
+        render(<App />);
+      });
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: /start recording/i }));
+      });
+      await waitFor(() => {
+        expect(screen.getByRole('button', { name: /stop recording/i })).toBeDefined();
+      });
+
+      // Feed the worklet some PCM so the recorder can build a WAV
+      await act(async () => {
+        recorderPort!.onmessage?.({
+          data: { type: 'audio', data: new Float32Array(1600).fill(0.1) },
+        } as MessageEvent);
+        await new Promise((resolve) => setTimeout(resolve, 300));
+      });
+
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: /stop recording/i }));
+      });
+
+      await waitFor(() => {
+        expect(copyToClipboard).toHaveBeenCalledWith('kubectl get pods', true);
+      }, { timeout: 5000 });
+
+      const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+      expect(url).toBe('https://openrouter.ai/api/v1/chat/completions');
+      expect((init.headers as Record<string, string>).Authorization).toBe('Bearer or-test-key');
+      const body = JSON.parse(init.body as string);
+      expect(body.model).toBe('openai/gpt-6.3-astra');
+      expect(body.reasoning).toEqual({ effort: 'low' });
+      const audioPart = body.messages[0].content[1];
+      expect(audioPart.input_audio.format).toBe('wav');
+      // base64 "RIFF" header — the payload is a real WAV, not webm
+      expect(audioPart.input_audio.data.startsWith('UklGR')).toBe(true);
+    }, 15000);
   });
 });
