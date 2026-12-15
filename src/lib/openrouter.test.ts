@@ -62,8 +62,15 @@ describe('buildOpenRouterRequestBody', () => {
         },
       ],
       reasoning: { effort: 'low' },
+      max_tokens: 16384,
       stream: false,
     });
+  });
+
+  it('caps max_tokens so OpenRouter does not reserve the model maximum (65536) against key limits', () => {
+    const body = buildOpenRouterRequestBody(ASTRA, 'PROMPT', 'QUJD', 'audio/wav');
+    expect(body.max_tokens).toBe(16384);
+    expect(body.max_tokens).toBeLessThan(30000);
   });
 });
 

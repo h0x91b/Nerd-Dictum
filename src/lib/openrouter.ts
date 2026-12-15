@@ -18,6 +18,14 @@ export const OPENROUTER_CHAT_COMPLETIONS_URL = 'https://openrouter.ai/api/v1/cha
 /** Reasoning effort sent with every OpenRouter transcription request. */
 export const OPENROUTER_REASONING_EFFORT = 'low';
 
+/**
+ * Output cap (reasoning + transcript). Without it OpenRouter reserves credit
+ * for the model maximum (65536 for GPT-6.3 Astra) and rejects keys with a
+ * lower spend limit with 402. A 15-minute dictation is ~2.5k words, roughly
+ * 5–8k tokens in Russian/Hebrew, so 16k leaves room for low-effort reasoning.
+ */
+export const OPENROUTER_MAX_TOKENS = 16384;
+
 export interface OpenRouterModelOption {
   id: string;
   displayName: string;
@@ -87,6 +95,7 @@ export function buildOpenRouterRequestBody(
       },
     ],
     reasoning: { effort: OPENROUTER_REASONING_EFFORT },
+    max_tokens: OPENROUTER_MAX_TOKENS,
     stream: false,
   };
 }
