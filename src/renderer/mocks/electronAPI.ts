@@ -2,7 +2,7 @@
  * Mock implementation of electronAPI for browser development.
  * This allows the UI to be developed and tested without Electron.
  */
-import type { AppSettings, MicrophonePermissionStatus, StatsWithDerived, ErrorDetail, SavedRecording } from '../types/electron';
+import type { AppSettings, MicrophonePermissionStatus, StatsWithDerived, ErrorDetail, SavedRecording, TranscriptionUsage } from '../types/electron';
 
 const defaultSettings: AppSettings = {
   apiKey: '',
@@ -206,7 +206,14 @@ export function setupElectronAPIMock() {
       return true;
     },
 
-    recordTranscriptionStats: async (transcript: string, recordingDurationMs: number): Promise<boolean> => {
+    recordTranscriptionStats: async (
+      transcript: string,
+      recordingDurationMs: number,
+      usage?: TranscriptionUsage
+    ): Promise<boolean> => {
+      if (typeof usage?.costUsd === 'number') {
+        mockStats.totalCostUsd = (mockStats.totalCostUsd ?? 0) + usage.costUsd;
+      }
       const words = transcript.trim().split(/\s+/).filter(w => w.length > 0).length;
       mockStats.totalTranscriptions += 1;
       mockStats.totalWords += words;

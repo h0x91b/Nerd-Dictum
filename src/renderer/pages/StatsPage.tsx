@@ -26,6 +26,13 @@ function formatTimeSaved(totalSeconds: number): string {
   return `${hours.toString().padStart(2, '0')}:${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
 }
 
+/** Sub-cent amounts need more digits: a short dictation costs ~$0.005. */
+export function formatUsd(amount: number): string {
+  if (amount === 0) return '$0';
+  if (amount < 1) return `$${amount.toFixed(4)}`;
+  return `$${amount.toFixed(2)}`;
+}
+
 function formatFirstUseDate(dateStr: string): string {
   if (!dateStr) return 'Today';
   const date = new Date(dateStr);
@@ -108,6 +115,8 @@ export function StatsPage() {
     });
   }
 
+  const todayDate = new Date().toISOString().split('T')[0];
+
   return (
     <div className="stats-page">
       <h1>Statistics</h1>
@@ -163,6 +172,18 @@ export function StatsPage() {
         <div className="stats-row">
           <span className="stats-row-label">Most active day</span>
           <span className="stats-row-value">{stats.mostActiveDay}</span>
+        </div>
+        <div className="stats-row">
+          <span className="stats-row-label" title="Exact cost reported by OpenRouter. Gemini requests are not priced.">
+            API spend (OpenRouter)
+          </span>
+          <span className="stats-row-value">{formatUsd(stats.totalCostUsd ?? 0)}</span>
+        </div>
+        <div className="stats-row">
+          <span className="stats-row-label">API spend today</span>
+          <span className="stats-row-value">
+            {formatUsd(stats.dailyStats.find((d: DailyStats) => d.date === todayDate)?.costUsd ?? 0)}
+          </span>
         </div>
         <div className="stats-row">
           <span className="stats-row-label">Using since</span>

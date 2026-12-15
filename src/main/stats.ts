@@ -6,7 +6,13 @@ import { app } from 'electron';
 import path from 'path';
 import fs from 'fs';
 import electronLog from 'electron-log';
-import type { StatsData, DailyStats, DerivedStats, StatsWithDerived } from '../shared/types';
+import type {
+  StatsData,
+  DailyStats,
+  DerivedStats,
+  StatsWithDerived,
+  TranscriptionUsage,
+} from '../shared/types';
 
 function log(...args: unknown[]): void {
   electronLog.info(...args);
@@ -17,6 +23,7 @@ const DEFAULT_STATS: StatsData = {
   totalWords: 0,
   totalCharacters: 0,
   totalRecordingTimeMs: 0,
+  totalCostUsd: 0,
   firstUseDate: '',
   lastUseDate: '',
   dailyStats: [],
@@ -94,7 +101,33 @@ function saveStats(): void {
   }
 }
 
-export function recordTranscription(transcript: string, recordingDurationMs: number): void {
+/** Accumulates an exact backend-reported cost (USD) into the totals and today. */
+function addCost(costUsd: number): void {
+  statsData.totalCostUsd = (statsData.totalCostUsd ?? 0) + costUsd;
+  const todayStats = getOrCreateTodayStats();
+  todayStats.costUsd = (todayStats.costUsd ?? 0) + costUsd;
+}
+
+/** One log line per request so spend can be audited from main.log. */
+function logUsage(usage: TranscriptionUsage): void {
+  const cost = typeof usage.costUsd === 'number' ? `$${usage.costUsd.toFixed(6)}` : 'cost n/a';
+  const tokens =
+    usage.promptTokens !== undefined || usage.completionTokens !== undefined
+      ? ` (${usage.promptTokens ?? '?'} in / ${usage.completionTokens ?? '?'} out tokens)`
+      : '';
+  const id = usage.generationId ? ` ${usage.generationId}` : '';
+  log(`[Cost] ${usage.model}: ${cost}${tokens}${id}`);
+}
+
+export function recordTranscription(
+  transcript: string,
+  recordingDurationMs: number,
+  usage?: TranscriptionUsage
+): void {
+  if (usage) {
+    logUsage(usage);
+  }
+
   if (!transcript || transcript.trim().length === 0) {
     return;
   }
@@ -130,6 +163,11 @@ export function recordTranscription(transcript: string, recordingDurationMs: num
   todayStats.characters += charCount;
   todayStats.recordingTimeMs += recordingDurationMs;
 
+  const costUsd = usage?.costUsd;
+  if (typeof costUsd === 'number' && Number.isFinite(costUsd) && costUsd > 0) {
+    addCost(costUsd);
+  }
+
   // Prune old data
   pruneOldDailyStats();
 
@@ -141,6 +179,7 @@ export function recordTranscription(transcript: string, recordingDurationMs: num
     chars: charCount,
     durationMs: recordingDurationMs,
     totalTranscriptions: statsData.totalTranscriptions,
+    totalCostUsd: statsData.totalCostUsd,
   });
 }
 

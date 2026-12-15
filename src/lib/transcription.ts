@@ -4,7 +4,9 @@
  */
 
 import { transcribeAudio, TranscribeRequestOptions } from './gemini';
-import { isOpenRouterModel, transcribeAudioOpenRouter } from './openrouter';
+import { isOpenRouterModel, transcribeAudioOpenRouter, TranscriptionResult } from './openrouter';
+
+export type { TranscriptionResult };
 
 export interface TranscriptionSettings {
   apiKey: string;
@@ -22,14 +24,16 @@ export function apiKeyLabelForModel(model: string): string {
   return isOpenRouterModel(model) ? 'OpenRouter API key' : 'API key';
 }
 
-export function transcribe(
+export async function transcribe(
   audioBase64: string,
   settings: TranscriptionSettings,
   options?: TranscribeRequestOptions
-): Promise<string> {
+): Promise<TranscriptionResult> {
   const apiKey = apiKeyForModel(settings);
   if (isOpenRouterModel(settings.model)) {
     return transcribeAudioOpenRouter(audioBase64, apiKey, settings.model, options);
   }
-  return transcribeAudio(audioBase64, apiKey, settings.model, options);
+  // Gemini reports no price; usage carries only the model so stats stay uniform
+  const text = await transcribeAudio(audioBase64, apiKey, settings.model, options);
+  return { text, usage: { model: settings.model } };
 }

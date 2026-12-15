@@ -25,7 +25,9 @@ describe('transcribe', () => {
     );
     globalThis.fetch = fetchMock as unknown as typeof fetch;
 
-    await transcribe('QUJD', { apiKey: 'g', openRouterApiKey: 'o', model: 'gemini-3.1-flash-lite' });
+    const result = await transcribe('QUJD', { apiKey: 'g', openRouterApiKey: 'o', model: 'gemini-3.1-flash-lite' });
+
+    expect(result).toEqual({ text: 'hi', usage: { model: 'gemini-3.1-flash-lite' } });
 
     const [url] = fetchMock.mock.calls[0] as unknown as [string];
     expect(url).toContain('generativelanguage.googleapis.com');
@@ -34,11 +36,17 @@ describe('transcribe', () => {
 
   it('routes OpenRouter models to OpenRouter', async () => {
     const fetchMock = mock(() =>
-      Promise.resolve(new Response(JSON.stringify({ choices: [{ message: { content: 'hi' } }] })))
+      Promise.resolve(new Response(JSON.stringify({
+        choices: [{ message: { content: 'hi' } }],
+        usage: { cost: 0.005 },
+      })))
     );
     globalThis.fetch = fetchMock as unknown as typeof fetch;
 
-    await transcribe('QUJD', { apiKey: 'g', openRouterApiKey: 'o', model: 'openai/gpt-6.3-astra' });
+    const result = await transcribe('QUJD', { apiKey: 'g', openRouterApiKey: 'o', model: 'openai/gpt-6.3-astra' });
+
+    expect(result.text).toBe('hi');
+    expect(result.usage?.costUsd).toBe(0.005);
 
     const [url] = fetchMock.mock.calls[0] as unknown as [string];
     expect(url).toBe('https://openrouter.ai/api/v1/chat/completions');

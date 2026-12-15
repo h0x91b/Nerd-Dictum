@@ -5,6 +5,7 @@
  * Gemini path.
  */
 
+import type { TranscriptionUsage } from '../shared/types';
 import {
   ApiResponseError,
   buildPrompt,
@@ -17,6 +18,14 @@ export const OPENROUTER_CHAT_COMPLETIONS_URL = 'https://openrouter.ai/api/v1/cha
 
 /** Reasoning effort sent with every OpenRouter transcription request. */
 export const OPENROUTER_REASONING_EFFORT = 'low';
+
+/**
+ * Output cap (reasoning + transcript). Without it OpenRouter reserves credit
+ * for the model maximum (65536 for GPT-6.3 Astra) and rejects keys with a
+ * lower spend limit with 402. A 15-minute dictation is ~2.5k words, roughly
+ * 5–8k tokens in Russian/Hebrew, so 16k leaves room for low-effort reasoning.
+ */
+export const OPENROUTER_MAX_TOKENS = 16384;
 
 export interface OpenRouterModelOption {
   id: string;
@@ -87,11 +96,24 @@ export function buildOpenRouterRequestBody(
       },
     ],
     reasoning: { effort: OPENROUTER_REASONING_EFFORT },
+    max_tokens: OPENROUTER_MAX_TOKENS,
     stream: false,
   };
 }
 
+export interface TranscriptionResult {
+  text: string;
+  usage?: TranscriptionUsage;
+}
+
 interface OpenRouterResponse {
+  id?: string;
+  model?: string;
+  usage?: {
+    prompt_tokens?: number;
+    completion_tokens?: number;
+    cost?: number;
+  };
   choices?: Array<{
     message?: {
       content?: string | Array<{ type?: string; text?: string }> | null;
@@ -104,6 +126,21 @@ interface OpenRouterResponse {
     message?: string;
     code?: number | string;
   };
+}
+
+/** Usage + exact cost from an OpenRouter response (`usage.cost` is in USD). */
+export function extractOpenRouterUsage(
+  data: OpenRouterResponse,
+  requestedModel: string
+): TranscriptionUsage {
+  const usage: TranscriptionUsage = { model: data.model || requestedModel };
+  if (typeof data.usage?.cost === 'number') usage.costUsd = data.usage.cost;
+  if (typeof data.usage?.prompt_tokens === 'number') usage.promptTokens = data.usage.prompt_tokens;
+  if (typeof data.usage?.completion_tokens === 'number') {
+    usage.completionTokens = data.usage.completion_tokens;
+  }
+  if (data.id) usage.generationId = data.id;
+  return usage;
 }
 
 export function extractOpenRouterTranscript(data: OpenRouterResponse): string {
@@ -141,7 +178,7 @@ export async function transcribeAudioOpenRouter(
   apiKey: string,
   model: string,
   options?: TranscribeRequestOptions
-): Promise<string> {
+): Promise<TranscriptionResult> {
   const requestSignal = options?.signal;
   const prompt = buildPrompt(options);
   const requestBody = JSON.stringify(
@@ -211,7 +248,10 @@ export async function transcribeAudioOpenRouter(
         }
 
         const data: OpenRouterResponse = await response.json();
-        return extractOpenRouterTranscript(data);
+        const text = extractOpenRouterTranscript(data);
+        const usage = extractOpenRouterUsage(data, model);
+        console.log('[OpenRouter] usage:', usage);
+        return { text, usage };
       } finally {
         clearTimeout(timeoutId);
         if (requestSignal && abortHandler) {

@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron';
-import type { AppSettings } from '../shared/types';
+import type { AppSettings, TranscriptionUsage } from '../shared/types';
 
 contextBridge.exposeInMainWorld('electronAPI', {
   copyToClipboard: (text: string, autoPaste = false) =>
@@ -52,8 +52,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   closeStatsWindow: () => ipcRenderer.invoke('close-stats-window'),
   getStats: () => ipcRenderer.invoke('get-stats'),
   resetStats: () => ipcRenderer.invoke('reset-stats'),
-  recordTranscriptionStats: (transcript: string, recordingDurationMs: number) =>
-    ipcRenderer.invoke('record-transcription-stats', transcript, recordingDurationMs),
+  recordTranscriptionStats: (transcript: string, recordingDurationMs: number, usage?: TranscriptionUsage) =>
+    ipcRenderer.invoke('record-transcription-stats', transcript, recordingDurationMs, usage),
   // Error detail
   openErrorDetailWindow: (detail: {
     message: string;
