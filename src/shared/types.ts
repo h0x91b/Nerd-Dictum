@@ -37,6 +37,18 @@ export interface DailyStats {
   words: number;
   characters: number;
   recordingTimeMs: number;
+  /** USD charged by paid backends (OpenRouter) that day; absent in older stats files */
+  costUsd?: number;
+}
+
+/** Per-request usage reported by the transcription backend */
+export interface TranscriptionUsage {
+  model: string;
+  /** Exact USD charged, when the backend reports it (OpenRouter `usage.cost`) */
+  costUsd?: number;
+  promptTokens?: number;
+  completionTokens?: number;
+  generationId?: string;
 }
 
 export interface StatsData {
@@ -44,6 +56,8 @@ export interface StatsData {
   totalWords: number;
   totalCharacters: number;
   totalRecordingTimeMs: number;
+  /** USD charged by paid backends (OpenRouter); absent in older stats files */
+  totalCostUsd?: number;
   firstUseDate: string; // ISO date
   lastUseDate: string; // ISO date
   dailyStats: DailyStats[];

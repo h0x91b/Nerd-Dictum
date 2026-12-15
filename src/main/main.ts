@@ -11,7 +11,7 @@ import type { WindowPosition } from './window-position';
 import { loadTranscriptHistory, addTranscriptToHistory, getRecentTranscripts } from './transcript-history';
 import { loadStats, recordTranscription, getStatsWithDerived, resetStats } from './stats';
 import { saveFailedRecording, FAILED_RECORDINGS_DIR_NAME } from './failed-recordings';
-import type { AppSettings } from '../shared/types';
+import type { AppSettings, TranscriptionUsage } from '../shared/types';
 import { expandWithinWorkArea, collapseBounds, WIDGET_SIZE, WIDGET_EXPANDED_SIZE } from './widget-bounds';
 import type { Rect } from './widget-bounds';
 
@@ -1600,8 +1600,13 @@ ipcMain.handle('reset-stats', () => {
   return true;
 });
 
-ipcMain.handle('record-transcription-stats', (_event, transcript: string, recordingDurationMs: number) => {
-  recordTranscription(transcript, recordingDurationMs);
+ipcMain.handle('record-transcription-stats', (
+  _event,
+  transcript: string,
+  recordingDurationMs: number,
+  usage?: TranscriptionUsage
+) => {
+  recordTranscription(transcript, recordingDurationMs, usage);
   return true;
 });
 

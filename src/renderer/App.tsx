@@ -189,7 +189,7 @@ export function App() {
 
       const options = buildTranscribeOptions(settings, previousTranscripts);
       // Transcribe audio
-      const transcript = await transcribe(audioBase64, settings, {
+      const { text: transcript, usage } = await transcribe(audioBase64, settings, {
         ...options,
         signal: controller.signal,
         ...(mimeType && { mimeType }),
@@ -211,7 +211,8 @@ export function App() {
       window.electronAPI.trackEvent('transcription_success', { transcript_length: transcript.length });
 
       // Record stats for this transcription
-      await window.electronAPI.recordTranscriptionStats(transcript, lastRecordingDurationRef.current);
+      // usage carries the exact OpenRouter cost; main logs it and adds it to the spend stats
+      await window.electronAPI.recordTranscriptionStats(transcript, lastRecordingDurationRef.current, usage);
 
       // Play success sound if enabled
       if (soundEnabled) {

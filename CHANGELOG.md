@@ -2,6 +2,8 @@
 
 ## 2026-12-15
 
+[2026-12-15] Feature — Track what transcription costs. Each OpenRouter response's exact `usage.cost` (USD), token counts and generation id now flow from `transcribe()` through the `record-transcription-stats` IPC into `stats.json` (`totalCostUsd`, per-day `costUsd`), and every request writes one `[Cost] <model>: $0.005256 (527 in / 26 out tokens) gen-…` line to `main.log`. The Stats window shows **API spend (OpenRouter)** and **API spend today**. Gemini responses carry no price, so they are logged as `cost n/a` and do not change the spend; older stats files without the new fields load as $0. Measured: a ~6 s dictation on GPT-6.3 Astra costs about $0.005.
+
 [2026-12-15] Bug — OpenRouter transcription failed with 402 "requires more credits, or fewer max_tokens … requested up to 65536" on keys with a spend limit. The request sent no `max_tokens`, so OpenRouter reserved credit for the model maximum. Requests now send `max_tokens: 16384` (`OPENROUTER_MAX_TOKENS` in `src/lib/openrouter.ts`) — enough for a 15-minute multilingual dictation plus low-effort reasoning.
 
 [2026-12-15] Dev — TEMPORARY: pin `@babel/core` to 7.29.19 via top-level `overrides` — drop once @babel/helpers 7.29.20+ is published. Upstream half-published Babel 7.29.20: `@babel/core@7.29.20` depends on `@babel/helpers@^7.29.20`, which was never released (latest-7 is 7.29.19), so every fresh `bun install` in CI failed with `No version matching "^7.29.20" found for specifier "@babel/helpers"`. `@babel/core@7.29.19` (pulled in by `@vitejs/plugin-react`) only needs `@babel/helpers@^7.29.19`, which exists.

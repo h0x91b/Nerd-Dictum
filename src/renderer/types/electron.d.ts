@@ -1,5 +1,5 @@
-import type { AppSettings, HoldToRecordKey, StatsWithDerived, DailyStats } from '../../shared/types';
-export type { AppSettings, HoldToRecordKey, StatsWithDerived, DailyStats };
+import type { AppSettings, HoldToRecordKey, StatsWithDerived, DailyStats, TranscriptionUsage } from '../../shared/types';
+export type { AppSettings, HoldToRecordKey, StatsWithDerived, DailyStats, TranscriptionUsage };
 
 export type MicrophonePermissionStatus = 'not-determined' | 'granted' | 'denied' | 'restricted' | 'unknown';
 
@@ -52,7 +52,11 @@ export interface ElectronAPI {
   closeStatsWindow: () => Promise<boolean>;
   getStats: () => Promise<StatsWithDerived>;
   resetStats: () => Promise<boolean>;
-  recordTranscriptionStats: (transcript: string, recordingDurationMs: number) => Promise<boolean>;
+  recordTranscriptionStats: (
+    transcript: string,
+    recordingDurationMs: number,
+    usage?: TranscriptionUsage
+  ) => Promise<boolean>;
   // Error detail
   openErrorDetailWindow: (detail: ErrorDetail) => Promise<boolean>;
   getErrorDetail: () => Promise<ErrorDetail>;

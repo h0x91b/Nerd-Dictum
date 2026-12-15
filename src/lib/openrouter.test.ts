@@ -4,6 +4,7 @@ import {
   audioFormatForMimeType,
   buildOpenRouterRequestBody,
   extractOpenRouterTranscript,
+  extractOpenRouterUsage,
   isOpenRouterModel,
   OPENROUTER_CHAT_COMPLETIONS_URL,
   OPENROUTER_MODELS,
@@ -111,6 +112,27 @@ describe('extractOpenRouterTranscript', () => {
   });
 });
 
+describe('extractOpenRouterUsage', () => {
+  it('reads the exact USD cost and token counts', () => {
+    expect(
+      extractOpenRouterUsage(
+        { id: 'gen-1', model: 'openai/gpt-6.3-astra-20261211', usage: { prompt_tokens: 10, completion_tokens: 2, cost: 0.0012 } },
+        ASTRA
+      )
+    ).toEqual({
+      model: 'openai/gpt-6.3-astra-20261211',
+      costUsd: 0.0012,
+      promptTokens: 10,
+      completionTokens: 2,
+      generationId: 'gen-1',
+    });
+  });
+
+  it('omits cost when the response has no usage', () => {
+    expect(extractOpenRouterUsage({}, ASTRA)).toEqual({ model: ASTRA });
+  });
+});
+
 describe('transcribeAudioOpenRouter', () => {
   const originalFetch = globalThis.fetch;
 
@@ -120,14 +142,26 @@ describe('transcribeAudioOpenRouter', () => {
 
   it('posts to chat completions with bearer auth and the shared Gemini prompt', async () => {
     const fetchMock = mock(() =>
-      Promise.resolve(jsonResponse({ choices: [{ message: { content: 'npm run dev' }, finish_reason: 'stop' }] }))
+      Promise.resolve(jsonResponse({
+        id: 'gen-123',
+        model: ASTRA,
+        choices: [{ message: { content: 'npm run dev' }, finish_reason: 'stop' }],
+        usage: { prompt_tokens: 527, completion_tokens: 26, total_tokens: 553, cost: 0.005256 },
+      }))
     );
     globalThis.fetch = fetchMock as unknown as typeof fetch;
 
     const options = { languages: ['en', 'ru'], speechDomain: 'programming', mimeType: 'audio/wav' };
     const result = await transcribeAudioOpenRouter('QUJD', 'or-key', ASTRA, options);
 
-    expect(result).toBe('npm run dev');
+    expect(result.text).toBe('npm run dev');
+    expect(result.usage).toEqual({
+      model: ASTRA,
+      costUsd: 0.005256,
+      promptTokens: 527,
+      completionTokens: 26,
+      generationId: 'gen-123',
+    });
     const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe(OPENROUTER_CHAT_COMPLETIONS_URL);
     expect((init.headers as Record<string, string>).Authorization).toBe('Bearer or-key');
@@ -168,7 +202,7 @@ describe('transcribeAudioOpenRouter', () => {
     });
     globalThis.fetch = fetchMock as unknown as typeof fetch;
 
-    await expect(transcribeAudioOpenRouter('QUJD', 'k', ASTRA)).resolves.toBe('ok');
+    await expect(transcribeAudioOpenRouter('QUJD', 'k', ASTRA)).resolves.toMatchObject({ text: 'ok' });
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 

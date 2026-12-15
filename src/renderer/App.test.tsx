@@ -854,13 +854,17 @@ describe('App', () => {
     it('sends a WAV recording to OpenRouter with the OpenRouter key and low effort', async () => {
       const fetchMock = mock(() =>
         Promise.resolve(new Response(JSON.stringify({
+          id: 'gen-abc',
           choices: [{ message: { content: 'kubectl get pods' }, finish_reason: 'stop' }],
+          usage: { prompt_tokens: 527, completion_tokens: 26, cost: 0.005256 },
         }), { status: 200 }))
       );
       globalThis.fetch = fetchMock as unknown as typeof fetch;
       const copyToClipboard = mock(() => Promise.resolve(true));
+      const recordTranscriptionStats = mock(() => Promise.resolve(true));
       window.electronAPI = createMockElectronAPI({
         copyToClipboard,
+        recordTranscriptionStats,
         getSettings: mock(() => Promise.resolve({
           ...defaultSettings,
           apiKey: '',
@@ -915,6 +919,19 @@ describe('App', () => {
       expect(audioPart.input_audio.format).toBe('wav');
       // base64 "RIFF" header — the payload is a real WAV, not webm
       expect(audioPart.input_audio.data.startsWith('UklGR')).toBe(true);
+
+      // The exact OpenRouter cost reaches the stats IPC
+      await waitFor(() => {
+        expect(recordTranscriptionStats).toHaveBeenCalled();
+      });
+      const [, , usage] = recordTranscriptionStats.mock.calls[0] as unknown as [string, number, Record<string, unknown>];
+      expect(usage).toEqual({
+        model: 'openai/gpt-6.3-astra',
+        costUsd: 0.005256,
+        promptTokens: 527,
+        completionTokens: 26,
+        generationId: 'gen-abc',
+      });
     }, 15000);
   });
 });
