@@ -12,6 +12,8 @@ import { loadTranscriptHistory, addTranscriptToHistory, getRecentTranscripts } f
 import { loadStats, recordTranscription, getStatsWithDerived, resetStats } from './stats';
 import { saveFailedRecording, FAILED_RECORDINGS_DIR_NAME } from './failed-recordings';
 import type { AppSettings } from '../shared/types';
+import { expandWithinWorkArea, collapseBounds, WIDGET_SIZE, WIDGET_EXPANDED_SIZE } from './widget-bounds';
+import type { Rect } from './widget-bounds';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -19,6 +21,10 @@ const __dirname = path.dirname(__filename);
 // Dev server port - must match VITE_PORT in vite.config.ts (default: 12000)
 const DEV_PORT = parseInt(process.env.VITE_PORT || '12000', 10);
 const IS_LOCAL_DEV_BUILD = process.env.LOCAL_DEV_BUILD === 'true';
+// Bounds of the widget before it grew to show a message, and the bounds it
+// grew to; null while collapsed
+let widgetCollapsedBounds: Rect | null = null;
+let widgetExpandedBounds: Rect | null = null;
 
 // Ensure single instance of the application
 const gotTheLock = app.requestSingleInstanceLock();
@@ -563,12 +569,13 @@ function createWindow() {
   const savedPosition = loadWindowPosition();
 
   mainWindow = new BrowserWindow({
-    width: 80,
-    height: 100,
+    width: WIDGET_SIZE.width,
+    height: WIDGET_SIZE.height,
     ...(savedPosition && { x: savedPosition.x, y: savedPosition.y }),
     frame: false,
-    transparent: false,
-    backgroundColor: '#2a2a2a',
+    // The strip is a rounded pill: the window corners must be see-through
+    transparent: true,
+    backgroundColor: '#00000000',
     alwaysOnTop: true,
     resizable: false,
     skipTaskbar: true,
@@ -596,6 +603,9 @@ function createWindow() {
 
   // Save window position when moved
   mainWindow.on('move', () => {
+    // A temporarily expanded widget may have shifted to stay on screen;
+    // only the collapsed position is the user's choice.
+    if (widgetCollapsedBounds) return;
     if (mainWindow && !mainWindow.isDestroyed()) {
       const [x, y] = mainWindow.getPosition();
       saveWindowPosition(x, y);
@@ -1431,6 +1441,50 @@ ipcMain.handle('open-external-url', (_event, url: string) => {
     return true;
   }
   return false;
+});
+
+// Widget: grow to show a flash message, shrink back afterwards
+ipcMain.handle('widget-set-expanded', (_event, expanded: boolean) => {
+  if (!mainWindow || mainWindow.isDestroyed()) {
+    return { anchorX: 'left', anchorY: 'top' };
+  }
+  if (expanded) {
+    const base = widgetCollapsedBounds ?? mainWindow.getBounds();
+    const workArea = screen.getDisplayMatching(base).workArea;
+    const result = expandWithinWorkArea(base, WIDGET_EXPANDED_SIZE, workArea);
+    log('[Widget] Expanded for message', result);
+    widgetCollapsedBounds = base;
+    widgetExpandedBounds = result.bounds;
+    mainWindow.setBounds(result.bounds);
+    return { anchorX: result.anchorX, anchorY: result.anchorY };
+  }
+  if (widgetCollapsedBounds && widgetExpandedBounds) {
+    const next = collapseBounds(widgetCollapsedBounds, widgetExpandedBounds, mainWindow.getBounds());
+    widgetCollapsedBounds = null;
+    widgetExpandedBounds = null;
+    // setBounds fires 'move', which now saves the (possibly dragged) position
+    mainWindow.setBounds(next);
+  }
+  return { anchorX: 'left', anchorY: 'top' };
+});
+
+// Widget ⋮ / right-click menu: everything that used to be a corner button
+ipcMain.handle('widget-show-menu', () => {
+  if (!mainWindow || mainWindow.isDestroyed()) return false;
+  const hotkey = formatHotkeyForDisplay(appSettings.hotkey || DEFAULT_HOTKEY);
+  const version = getDisplayVersion();
+  const menu = Menu.buildFromTemplate([
+    { label: `Record / stop: ${hotkey}`, enabled: false },
+    { type: 'separator' },
+    { label: 'Settings…', click: () => createSettingsWindow() },
+    { label: 'Statistics…', click: () => createStatsWindow() },
+    { label: 'Hide Widget…', click: () => createHideWindow() },
+    { label: 'Help / About…', click: () => createInfoWindow() },
+    { type: 'separator' },
+    { label: `Nerd Dictum ${version === 'dev' ? 'dev' : `v${version}`}`, enabled: false },
+  ]);
+  menu.popup({ window: mainWindow });
+  return true;
 });
 
 // Open info window
