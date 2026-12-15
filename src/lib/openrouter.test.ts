@@ -1,0 +1,177 @@
+import { describe, it, expect, mock, afterEach } from 'bun:test';
+import { buildPrompt, TranscriptionCancelledError } from './gemini';
+import {
+  audioFormatForMimeType,
+  buildOpenRouterRequestBody,
+  extractOpenRouterTranscript,
+  isOpenRouterModel,
+  OPENROUTER_CHAT_COMPLETIONS_URL,
+  OPENROUTER_MODELS,
+  transcribeAudioOpenRouter,
+} from './openrouter';
+
+const ASTRA = 'openai/gpt-6.3-astra';
+
+function jsonResponse(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), { status });
+}
+
+describe('isOpenRouterModel', () => {
+  it('treats vendor/model ids as OpenRouter', () => {
+    expect(isOpenRouterModel(ASTRA)).toBe(true);
+  });
+
+  it('keeps Gemini ids on the Gemini path', () => {
+    expect(isOpenRouterModel('gemini-3.1-flash-lite')).toBe(false);
+    expect(isOpenRouterModel('')).toBe(false);
+    expect(isOpenRouterModel(undefined)).toBe(false);
+  });
+
+  it('offers GPT-6.3 Astra in the model list', () => {
+    expect(OPENROUTER_MODELS.map((m) => m.id)).toContain(ASTRA);
+  });
+});
+
+describe('audioFormatForMimeType', () => {
+  it('maps recording mime types to input_audio formats', () => {
+    expect(audioFormatForMimeType('audio/wav')).toBe('wav');
+    expect(audioFormatForMimeType('audio/mpeg')).toBe('mp3');
+    expect(audioFormatForMimeType('audio/mp3')).toBe('mp3');
+    expect(audioFormatForMimeType('audio/webm;codecs=opus')).toBe('webm');
+    expect(audioFormatForMimeType('audio/mp4')).toBe('m4a');
+  });
+
+  it('defaults to wav without a mime type', () => {
+    expect(audioFormatForMimeType(undefined)).toBe('wav');
+  });
+});
+
+describe('buildOpenRouterRequestBody', () => {
+  it('sends prompt + input_audio in one user turn with low reasoning effort', () => {
+    const body = buildOpenRouterRequestBody(ASTRA, 'PROMPT', 'QUJD', 'audio/wav');
+
+    expect(body).toEqual({
+      model: ASTRA,
+      messages: [
+        {
+          role: 'user',
+          content: [
+            { type: 'text', text: 'PROMPT' },
+            { type: 'input_audio', input_audio: { data: 'QUJD', format: 'wav' } },
+          ],
+        },
+      ],
+      reasoning: { effort: 'low' },
+      stream: false,
+    });
+  });
+});
+
+describe('extractOpenRouterTranscript', () => {
+  it('returns trimmed string content', () => {
+    expect(
+      extractOpenRouterTranscript({ choices: [{ message: { content: '  hello world \n' } }] })
+    ).toBe('hello world');
+  });
+
+  it('joins array content parts', () => {
+    expect(
+      extractOpenRouterTranscript({
+        choices: [{ message: { content: [{ type: 'text', text: 'foo ' }, { type: 'text', text: 'bar' }] } }],
+      })
+    ).toBe('foo bar');
+  });
+
+  it('throws on a top-level error object', () => {
+    expect(() => extractOpenRouterTranscript({ error: { message: 'No endpoints found', code: 404 } }))
+      .toThrow('No endpoints found');
+  });
+
+  it('throws on a provider error inside the choice', () => {
+    expect(() => extractOpenRouterTranscript({ choices: [{ error: { message: 'upstream died' } }] }))
+      .toThrow('upstream died');
+  });
+
+  it('reports a non-stop finish reason with empty content', () => {
+    expect(() =>
+      extractOpenRouterTranscript({ choices: [{ message: { content: '' }, finish_reason: 'content_filter' }] })
+    ).toThrow('finish_reason=content_filter');
+  });
+
+  it('throws on empty content', () => {
+    expect(() => extractOpenRouterTranscript({ choices: [{ message: { content: null } }] }))
+      .toThrow('Empty response from API');
+  });
+});
+
+describe('transcribeAudioOpenRouter', () => {
+  const originalFetch = globalThis.fetch;
+
+  afterEach(() => {
+    globalThis.fetch = originalFetch;
+  });
+
+  it('posts to chat completions with bearer auth and the shared Gemini prompt', async () => {
+    const fetchMock = mock(() =>
+      Promise.resolve(jsonResponse({ choices: [{ message: { content: 'npm run dev' }, finish_reason: 'stop' }] }))
+    );
+    globalThis.fetch = fetchMock as unknown as typeof fetch;
+
+    const options = { languages: ['en', 'ru'], speechDomain: 'programming', mimeType: 'audio/wav' };
+    const result = await transcribeAudioOpenRouter('QUJD', 'or-key', ASTRA, options);
+
+    expect(result).toBe('npm run dev');
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe(OPENROUTER_CHAT_COMPLETIONS_URL);
+    expect((init.headers as Record<string, string>).Authorization).toBe('Bearer or-key');
+    const body = JSON.parse(init.body as string);
+    expect(body.messages[0].content[0].text).toBe(buildPrompt(options));
+    expect(body.reasoning).toEqual({ effort: 'low' });
+  });
+
+  it('does not retry an auth error', async () => {
+    const fetchMock = mock(() => Promise.resolve(jsonResponse({ error: { message: 'No auth' } }, 401)));
+    globalThis.fetch = fetchMock as unknown as typeof fetch;
+
+    await expect(transcribeAudioOpenRouter('QUJD', 'bad', ASTRA)).rejects.toThrow('Invalid or missing API key');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not retry a 400 and keeps the provider message', async () => {
+    const fetchMock = mock(() =>
+      Promise.resolve(jsonResponse({ error: { message: 'Unsupported audio format' } }, 400))
+    );
+    globalThis.fetch = fetchMock as unknown as typeof fetch;
+
+    await expect(transcribeAudioOpenRouter('QUJD', 'k', ASTRA)).rejects.toThrow(
+      'Bad request: Unsupported audio format'
+    );
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('retries once on a 5xx', async () => {
+    let calls = 0;
+    const fetchMock = mock(() => {
+      calls += 1;
+      return Promise.resolve(
+        calls === 1
+          ? new Response('busy', { status: 503 })
+          : jsonResponse({ choices: [{ message: { content: 'ok' } }] })
+      );
+    });
+    globalThis.fetch = fetchMock as unknown as typeof fetch;
+
+    await expect(transcribeAudioOpenRouter('QUJD', 'k', ASTRA)).resolves.toBe('ok');
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('throws TranscriptionCancelledError when aborted', async () => {
+    const controller = new AbortController();
+    controller.abort();
+    globalThis.fetch = mock(() => Promise.resolve(jsonResponse({}))) as unknown as typeof fetch;
+
+    await expect(
+      transcribeAudioOpenRouter('QUJD', 'k', ASTRA, { signal: controller.signal })
+    ).rejects.toBeInstanceOf(TranscriptionCancelledError);
+  });
+});

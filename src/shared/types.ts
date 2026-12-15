@@ -10,6 +10,8 @@ export type HoldToRecordKey =
 
 export interface AppSettings {
   apiKey: string;
+  /** OpenRouter key, used only when `model` is an OpenRouter `vendor/model` id */
+  openRouterApiKey: string;
   model: string;
   languages: string[];
   speechDomain: string;

@@ -1,7 +1,9 @@
 import { useState, useRef, useEffect, useCallback } from 'react';
 import './styles/App.css';
 import { AudioRecorder, AudioRecorderOptions, DEFAULT_SILENCE_DURATION_MS } from '../lib/audio';
-import { transcribeAudio, TranscribeOptions, TranscriptionCancelledError } from '../lib/gemini';
+import { TranscribeOptions, TranscriptionCancelledError } from '../lib/gemini';
+import { isOpenRouterModel } from '../lib/openrouter';
+import { apiKeyForModel, apiKeyLabelForModel, transcribe } from '../lib/transcription';
 import { classifyError, ClassifiedError } from '../lib/errors';
 import { playStartSound, playSuccessSound, playErrorSound } from '../lib/sounds';
 import { StripWidget } from './components/StripWidget';
@@ -52,6 +54,8 @@ function buildRecorderOptions(settings: AppSettings): AudioRecorderOptions {
     deviceId: settings.microphoneDeviceId || undefined,
     silenceDetectionEnabled: settings.silenceDetectionEnabled ?? true,
     silenceDurationMs: settings.silenceDurationMs || DEFAULT_SILENCE_DURATION_MS,
+    // OpenRouter audio models (OpenAI) take WAV/MP3, not the default webm/opus
+    retainPcmForWav: isOpenRouterModel(settings.model),
   };
 }
 
@@ -166,8 +170,8 @@ export function App() {
         return;
       }
 
-      if (!settings.apiKey) {
-        showMessage('Set API key in settings', 'error', true);
+      if (!apiKeyForModel(settings)) {
+        showMessage(`Set ${apiKeyLabelForModel(settings.model)} in settings`, 'error', true);
         window.electronAPI.openSettingsWindow();
         // Save audio for retry after setting API key — in memory for the
         // tap-to-retry flash, and on disk so it survives the next recording.
@@ -185,7 +189,7 @@ export function App() {
 
       const options = buildTranscribeOptions(settings, previousTranscripts);
       // Transcribe audio
-      const transcript = await transcribeAudio(audioBase64, settings.apiKey, settings.model, {
+      const transcript = await transcribe(audioBase64, settings, {
         ...options,
         signal: controller.signal,
         ...(mimeType && { mimeType }),
@@ -310,8 +314,11 @@ export function App() {
     setAudioLevel(0);
 
     try {
-      const audioBase64 = await recorderRef.current.stop();
-      const audioMimeType = recorderRef.current.getMimeType();
+      const encodedAudio = await recorderRef.current.stop();
+      // Recorders started for an OpenRouter model also keep a WAV copy
+      const wavBase64 = recorderRef.current.getWavBase64();
+      const audioBase64 = wavBase64 ?? encodedAudio;
+      const audioMimeType = wavBase64 ? 'audio/wav' : recorderRef.current.getMimeType();
       const recordingDuration = Date.now() - recordingStartTimeRef.current;
       lastRecordingDurationRef.current = recordingDuration; // Save for stats
       console.log('[Recording] Stopped');

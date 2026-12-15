@@ -4,6 +4,7 @@ import { useTheme, ThemeMode } from '../contexts/ThemeContext';
 import { Welcome } from '../components/Welcome';
 import { ApiKeyHelp } from '../components/ApiKeyHelp';
 import { ConfirmDialog } from '../components/ConfirmDialog';
+import { OPENROUTER_MODELS, isOpenRouterModel } from '../../lib/openrouter';
 import './SettingsPage.css';
 
 const DEFAULT_HOTKEY = 'CommandOrControl+Shift+R';
@@ -117,6 +118,7 @@ interface AudioDevice {
 export function SettingsPage() {
   const { theme, setTheme, systemTheme } = useTheme();
   const [apiKey, setApiKey] = useState('');
+  const [openRouterApiKey, setOpenRouterApiKey] = useState('');
   const [model, setModel] = useState('gemini-3.1-flash-lite');
   const [languages, setLanguages] = useState<string[]>([]);
   const [speechDomain, setSpeechDomain] = useState('programming');
@@ -151,6 +153,7 @@ export function SettingsPage() {
   // Store initial settings for comparison
   const initialSettingsRef = useRef<{
     apiKey: string;
+    openRouterApiKey: string;
     model: string;
     languages: string[];
     speechDomain: string;
@@ -180,6 +183,7 @@ export function SettingsPage() {
     const initial = initialSettingsRef.current;
     return (
       apiKey !== initial.apiKey ||
+      openRouterApiKey !== initial.openRouterApiKey ||
       model !== initial.model ||
       JSON.stringify(languages) !== JSON.stringify(initial.languages) ||
       speechDomain !== initial.speechDomain ||
@@ -198,6 +202,7 @@ export function SettingsPage() {
     );
   }, [
     apiKey,
+    openRouterApiKey,
     model,
     languages,
     speechDomain,
@@ -261,6 +266,7 @@ export function SettingsPage() {
       try {
         const settings = await window.electronAPI.getSettings();
         const loadedApiKey = settings.apiKey;
+        const loadedOpenRouterApiKey = settings.openRouterApiKey || '';
         const loadedModel = settings.model;
         const loadedSpeechDomain = settings.speechDomain || 'programming';
         const loadedCustomDomainHint = settings.customDomainHint || '';
@@ -278,6 +284,7 @@ export function SettingsPage() {
         const loadedAutoPasteEnabled = settings.autoPasteEnabled ?? false;
 
         setApiKey(loadedApiKey);
+        setOpenRouterApiKey(loadedOpenRouterApiKey);
         setModel(loadedModel);
         setSpeechDomain(loadedSpeechDomain);
         setCustomDomainHint(loadedCustomDomainHint);
@@ -297,6 +304,7 @@ export function SettingsPage() {
         // Store initial settings for unsaved changes comparison
         initialSettingsRef.current = {
           apiKey: loadedApiKey,
+          openRouterApiKey: loadedOpenRouterApiKey,
           model: loadedModel,
           languages: [...loadedLanguages],
           speechDomain: loadedSpeechDomain,
@@ -386,6 +394,7 @@ export function SettingsPage() {
     try {
       const success = await window.electronAPI.saveSettings({
         apiKey,
+        openRouterApiKey: openRouterApiKey.trim(),
         model,
         languages,
         speechDomain,
@@ -408,6 +417,7 @@ export function SettingsPage() {
         // Update initial settings so hasUnsavedChanges becomes false
         initialSettingsRef.current = {
           apiKey,
+          openRouterApiKey: openRouterApiKey.trim(),
           model,
           languages: [...languages],
           speechDomain,
@@ -579,7 +589,8 @@ export function SettingsPage() {
   }
 
   // Show Welcome screen if no API key or if explicitly requested
-  if (!apiKey || showWelcome) {
+  // An OpenRouter key alone is enough to use an OpenRouter model
+  if ((!apiKey && !openRouterApiKey) || showWelcome) {
     return <Welcome onApiKeySubmit={handleApiKeySubmit} initialApiKey={apiKey} />;
   }
 
@@ -618,11 +629,37 @@ export function SettingsPage() {
             </div>
 
             <div className="settings-field">
+              <label htmlFor="openrouter-api-key">OpenRouter API Key</label>
+              <input
+                id="openrouter-api-key"
+                type="password"
+                value={openRouterApiKey}
+                onChange={(e) => setOpenRouterApiKey(e.target.value)}
+                placeholder="Only for OpenRouter models"
+                autoComplete="off"
+              />
+              <span className="settings-hint">
+                Needed only for OpenRouter models such as GPT-6.3 Astra.{' '}
+                <button
+                  type="button"
+                  className="settings-link-button"
+                  onClick={() => window.electronAPI.openExternalUrl('https://openrouter.ai/settings/keys')}
+                >
+                  Get a key
+                </button>
+              </span>
+            </div>
+
+            <div className="settings-field">
               <label htmlFor="model">Model</label>
-              {geminiModels.length > 0 && !modelManualOverride ? (
+              {(geminiModels.length > 0 || isOpenRouterModel(model)) && !modelManualOverride ? (
                 <select
                   id="model"
-                  value={geminiModels.some((m) => m.id === model) ? model : '__custom__'}
+                  value={
+                    geminiModels.some((m) => m.id === model) || OPENROUTER_MODELS.some((m) => m.id === model)
+                      ? model
+                      : '__custom__'
+                  }
                   onChange={(e) => {
                     if (e.target.value === '__custom__') {
                       setModelManualOverride(true);
@@ -632,11 +669,22 @@ export function SettingsPage() {
                   }}
                   className="settings-select"
                 >
-                  {geminiModels.map((m) => (
-                    <option key={m.id} value={m.id}>
-                      {m.id}
-                    </option>
-                  ))}
+                  {geminiModels.length > 0 && (
+                    <optgroup label="Gemini">
+                      {geminiModels.map((m) => (
+                        <option key={m.id} value={m.id}>
+                          {m.id}
+                        </option>
+                      ))}
+                    </optgroup>
+                  )}
+                  <optgroup label="OpenRouter">
+                    {OPENROUTER_MODELS.map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.displayName}
+                      </option>
+                    ))}
+                  </optgroup>
                   <option value="__custom__">Custom (type model id)…</option>
                 </select>
               ) : (
@@ -684,8 +732,11 @@ export function SettingsPage() {
                 {modelsError
                   ? `List fetch error: ${modelsError}. Type the id manually.`
                   : geminiModels.length === 0
-                    ? 'Set API key and click "Refresh model list" to populate the dropdown.'
+                    ? `Set API key and click "Refresh model list" to populate the dropdown.${
+                        isOpenRouterModel(model) ? '' : ` For OpenRouter, type ${OPENROUTER_MODELS[0].id}.`
+                      }`
                     : `${geminiModels.length} models available. Default: gemini-3.1-flash-lite.`}
+                {isOpenRouterModel(model) && !openRouterApiKey.trim() && ' This model needs an OpenRouter API key.'}
               </span>
             </div>
 

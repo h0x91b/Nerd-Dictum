@@ -357,4 +357,43 @@ describe('SettingsPage - Unsaved Changes Dialog', () => {
     // Dialog should NOT reappear
     expect(screen.queryByText('Unsaved Changes')).toBeNull();
   });
+
+  it('saves the OpenRouter API key alongside the Gemini key', async () => {
+    const saveSettings = mock((_settings: Record<string, unknown>) => Promise.resolve(true));
+    const mockAPI = createMockElectronAPI({ saveSettings });
+    renderSettingsPage(mockAPI);
+
+    await waitFor(() => {
+      expect(screen.queryByText('Loading...')).toBeNull();
+    });
+
+    fireEvent.change(screen.getByLabelText('OpenRouter API Key'), { target: { value: '  or-key  ' } });
+    fireEvent.change(screen.getByLabelText('Model'), { target: { value: 'openai/gpt-6.3-astra' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => {
+      expect(mockAPI.saveSettings).toHaveBeenCalled();
+    });
+    const saved = saveSettings.mock.calls[0][0];
+    expect(saved.apiKey).toBe('test-api-key');
+    expect(saved.openRouterApiKey).toBe('or-key');
+    expect(saved.model).toBe('openai/gpt-6.3-astra');
+  });
+
+  it('skips the Gemini onboarding when only an OpenRouter key is set', async () => {
+    renderSettingsPage(createMockElectronAPI({
+      getSettings: mock(() => Promise.resolve({
+        ...defaultSettings,
+        apiKey: '',
+        openRouterApiKey: 'or-key',
+        model: 'openai/gpt-6.3-astra',
+      })) as unknown as typeof window.electronAPI.getSettings,
+    }));
+
+    await waitFor(() => {
+      expect(screen.queryByText('Loading...')).toBeNull();
+    });
+
+    expect(screen.getByLabelText('OpenRouter API Key')).toBeDefined();
+  });
 });
