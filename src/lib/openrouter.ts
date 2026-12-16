@@ -1,18 +1,18 @@
 /**
  * OpenRouter client for speech-to-text transcription with audio-capable chat
  * models (e.g. GPT-6.3 Astra). Uses the OpenAI-compatible chat-completions
- * endpoint with an `input_audio` content part and the same prompt as the
- * Gemini path.
+ * endpoint with an `input_audio` content part and a compact version of the
+ * Gemini prompt (`buildOpenRouterPrompt`): text tokens are billed like audio.
  */
 
 import type { TranscriptionUsage } from '../shared/types';
 import {
   ApiResponseError,
-  buildPrompt,
   TranscribeRequestOptions,
   TranscriptionCancelledError,
   waitForRetryDelayMs,
 } from './gemini';
+import { buildOpenRouterPrompt } from './openrouter-prompt';
 
 export const OPENROUTER_CHAT_COMPLETIONS_URL = 'https://openrouter.ai/api/v1/chat/completions';
 
@@ -180,7 +180,7 @@ export async function transcribeAudioOpenRouter(
   options?: TranscribeRequestOptions
 ): Promise<TranscriptionResult> {
   const requestSignal = options?.signal;
-  const prompt = buildPrompt(options);
+  const prompt = buildOpenRouterPrompt(options);
   const requestBody = JSON.stringify(
     buildOpenRouterRequestBody(model, prompt, audioBase64, options?.mimeType)
   );

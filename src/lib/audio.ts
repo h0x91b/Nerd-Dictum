@@ -6,6 +6,7 @@
  */
 
 import { encodeWavToBase64 } from './wav-encoder';
+import { trimSilence } from './audio-trim';
 
 // Audio configuration
 const TARGET_SAMPLE_RATE = 16000;
@@ -405,7 +406,8 @@ export class AudioRecorder {
   }
 
   /**
-   * Returns the recorded audio as a base64-encoded 16 kHz mono PCM WAV,
+   * Returns the recorded audio as a base64-encoded 16 kHz mono PCM WAV with
+   * leading/trailing silence trimmed (see audio-trim.ts),
    * or null if `retainPcmForWav` was off. Available after `stop()`.
    */
   getWavBase64(): string | null {
@@ -519,9 +521,18 @@ function buildWavBase64FromPcm(
     offset += chunk.length;
   }
 
+  // The WAV goes to OpenRouter, which bills audio by duration: drop the
+  // leading/trailing silence (incl. the 2.5 s silence detection waits for).
+  const trimmed = trimSilence(merged, fromSampleRate);
+  if (trimmed.length !== merged.length) {
+    mainLog(
+      `[AudioTrim] ${(merged.length / fromSampleRate).toFixed(2)}s -> ${(trimmed.length / fromSampleRate).toFixed(2)}s`
+    );
+  }
+
   // Linear-interpolation resample to target rate (e.g. 48k -> 16k).
   const resampled =
-    fromSampleRate === toSampleRate ? merged : resampleLinear(merged, fromSampleRate, toSampleRate);
+    fromSampleRate === toSampleRate ? trimmed : resampleLinear(trimmed, fromSampleRate, toSampleRate);
 
   // Float32 [-1, 1] -> int16
   const pcm16 = new Int16Array(resampled.length);

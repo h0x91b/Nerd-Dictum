@@ -431,6 +431,30 @@ describe('AudioRecorder', () => {
       expect(sample3).toBe(0);
     });
 
+    it('should drop the trailing silence-detection tail from the WAV', async () => {
+      const { deps, mockContext } = createMockDeps();
+      const recorder = new AudioRecorder(deps, { retainPcmForWav: true });
+
+      await recorder.start();
+
+      // 1 s of speech-level tone followed by 2.5 s of silence at 16 kHz
+      const voice = new Float32Array(16000);
+      for (let i = 0; i < voice.length; i++) voice[i] = 0.3 * Math.sin((2 * Math.PI * 220 * i) / 16000);
+      mockContext._simulateAudioData(voice);
+      mockContext._simulateAudioData(new Float32Array(40000));
+
+      await new Promise((resolve) => setTimeout(resolve, MIN_RECORDING_MS + 50));
+
+      await recorder.stop();
+      const binary = atob(recorder.getWavBase64() as string);
+      const view = new DataView(Uint8Array.from(binary, (c) => c.charCodeAt(0)).buffer);
+      const samples = view.getUint32(40, true) / 2;
+
+      // speech + 400 ms trail pad, not speech + 2.5 s
+      expect(samples).toBeGreaterThanOrEqual(16000);
+      expect(samples).toBeLessThanOrEqual(16000 + 6400 + 320);
+    });
+
     it('should return null when retainPcmForWav is off', async () => {
       const { deps, mockContext } = createMockDeps();
       const recorder = new AudioRecorder(deps);
