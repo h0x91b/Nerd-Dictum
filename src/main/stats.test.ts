@@ -55,6 +55,24 @@ describe('recordTranscription cost tracking', () => {
     expect(logged).toContain('[Cost] openai/gpt-6.3-astra: $0.005256 (527 in / 26 out tokens) gen-1');
   });
 
+  it('marks a computed (direct OpenAI) cost and adds it to the spend', () => {
+    recordTranscription('hi', 500, {
+      model: 'openai:gpt-6.3-astra',
+      costUsd: 0.00514,
+      costEstimated: true,
+      promptTokens: 438,
+      completionTokens: 41,
+      cachedTokens: 100,
+      reasoningTokens: 12,
+      generationId: 'resp_1',
+    });
+
+    expect(logged).toContain(
+      '[Cost] openai:gpt-6.3-astra: $0.005140 (computed) (438 in / 41 out tokens; 100 cached, 12 reasoning) resp_1'
+    );
+    expect(getStats().totalCostUsd).toBeCloseTo(0.00514, 10);
+  });
+
   it('persists the spend and reads old stats files without it', () => {
     recordTranscription('hi', 500, { model: 'openai/gpt-6.3-astra', costUsd: 0.01 });
     loadStats();

@@ -521,7 +521,8 @@ function buildWavBase64FromPcm(
     offset += chunk.length;
   }
 
-  // The WAV goes to OpenRouter, which bills audio by duration: drop the
+  // The WAV goes to an OpenAI audio model (via OpenRouter or the OpenAI API),
+  // which bills audio by duration: drop the
   // leading/trailing silence (incl. the 2.5 s silence detection waits for).
   const trimmed = trimSilence(merged, fromSampleRate);
   if (trimmed.length !== merged.length) {

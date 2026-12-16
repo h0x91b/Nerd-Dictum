@@ -2,8 +2,7 @@ import { useState, useRef, useEffect, useCallback } from 'react';
 import './styles/App.css';
 import { AudioRecorder, AudioRecorderOptions, DEFAULT_SILENCE_DURATION_MS } from '../lib/audio';
 import { TranscribeOptions, TranscriptionCancelledError } from '../lib/gemini';
-import { isOpenRouterModel } from '../lib/openrouter';
-import { apiKeyForModel, apiKeyLabelForModel, transcribe } from '../lib/transcription';
+import { apiKeyForModel, apiKeyLabelForModel, modelNeedsWav, transcribe } from '../lib/transcription';
 import { classifyError, ClassifiedError } from '../lib/errors';
 import { playStartSound, playSuccessSound, playErrorSound } from '../lib/sounds';
 import { StripWidget } from './components/StripWidget';
@@ -54,8 +53,8 @@ function buildRecorderOptions(settings: AppSettings): AudioRecorderOptions {
     deviceId: settings.microphoneDeviceId || undefined,
     silenceDetectionEnabled: settings.silenceDetectionEnabled ?? true,
     silenceDurationMs: settings.silenceDurationMs || DEFAULT_SILENCE_DURATION_MS,
-    // OpenRouter audio models (OpenAI) take WAV/MP3, not the default webm/opus
-    retainPcmForWav: isOpenRouterModel(settings.model),
+    // OpenAI audio models (OpenRouter or direct) take WAV/MP3, not the default webm/opus
+    retainPcmForWav: modelNeedsWav(settings.model),
   };
 }
 
@@ -211,7 +210,7 @@ export function App() {
       window.electronAPI.trackEvent('transcription_success', { transcript_length: transcript.length });
 
       // Record stats for this transcription
-      // usage carries the exact OpenRouter cost; main logs it and adds it to the spend stats
+      // usage carries the OpenRouter cost or the computed OpenAI cost; main logs it and adds it to the spend stats
       await window.electronAPI.recordTranscriptionStats(transcript, lastRecordingDurationRef.current, usage);
 
       // Play success sound if enabled
@@ -316,7 +315,7 @@ export function App() {
 
     try {
       const encodedAudio = await recorderRef.current.stop();
-      // Recorders started for an OpenRouter model also keep a WAV copy
+      // Recorders started for an OpenAI audio model also keep a WAV copy
       const wavBase64 = recorderRef.current.getWavBase64();
       const audioBase64 = wavBase64 ?? encodedAudio;
       const audioMimeType = wavBase64 ? 'audio/wav' : recorderRef.current.getMimeType();

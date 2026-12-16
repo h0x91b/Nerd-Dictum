@@ -101,7 +101,7 @@ function saveStats(): void {
   }
 }
 
-/** Accumulates an exact backend-reported cost (USD) into the totals and today. */
+/** Accumulates a request's cost (USD, reported or computed) into the totals and today. */
 function addCost(costUsd: number): void {
   statsData.totalCostUsd = (statsData.totalCostUsd ?? 0) + costUsd;
   const todayStats = getOrCreateTodayStats();
@@ -109,14 +109,28 @@ function addCost(costUsd: number): void {
 }
 
 /** One log line per request so spend can be audited from main.log. */
-function logUsage(usage: TranscriptionUsage): void {
-  const cost = typeof usage.costUsd === 'number' ? `$${usage.costUsd.toFixed(6)}` : 'cost n/a';
+export function formatUsageLogLine(usage: TranscriptionUsage): string {
+  const cost =
+    typeof usage.costUsd === 'number'
+      ? `$${usage.costUsd.toFixed(6)}${usage.costEstimated ? ' (computed)' : ''}`
+      : 'cost n/a';
+  const extras = [
+    usage.cachedTokens ? `${usage.cachedTokens} cached` : '',
+    usage.cacheWriteTokens ? `${usage.cacheWriteTokens} cache-write` : '',
+    usage.reasoningTokens ? `${usage.reasoningTokens} reasoning` : '',
+  ].filter(Boolean);
   const tokens =
     usage.promptTokens !== undefined || usage.completionTokens !== undefined
-      ? ` (${usage.promptTokens ?? '?'} in / ${usage.completionTokens ?? '?'} out tokens)`
+      ? ` (${usage.promptTokens ?? '?'} in / ${usage.completionTokens ?? '?'} out tokens${
+          extras.length > 0 ? `; ${extras.join(', ')}` : ''
+        })`
       : '';
   const id = usage.generationId ? ` ${usage.generationId}` : '';
-  log(`[Cost] ${usage.model}: ${cost}${tokens}${id}`);
+  return `[Cost] ${usage.model}: ${cost}${tokens}${id}`;
+}
+
+function logUsage(usage: TranscriptionUsage): void {
+  log(formatUsageLogLine(usage));
 }
 
 export function recordTranscription(

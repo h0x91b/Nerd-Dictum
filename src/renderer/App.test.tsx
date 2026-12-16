@@ -59,6 +59,7 @@ const createMockAudioWorkletNode = () => {
 const defaultSettings = {
   apiKey: 'test-api-key',
   openRouterApiKey: '',
+  openAiApiKey: '',
   model: 'gemini-3-flash-preview',
   languages: [] as string[],
   speechDomain: 'programming',
@@ -931,6 +932,86 @@ describe('App', () => {
         promptTokens: 527,
         completionTokens: 26,
         generationId: 'gen-abc',
+      });
+    }, 15000);
+
+    it('sends a WAV recording straight to OpenAI with the OpenAI key and a computed cost', async () => {
+      const fetchMock = mock(() =>
+        Promise.resolve(new Response(JSON.stringify({
+          id: 'resp_abc',
+          status: 'completed',
+          output: [{ type: 'message', content: [{ type: 'output_text', text: 'kubectl get pods' }] }],
+          usage: { input_tokens: 438, output_tokens: 41 },
+        }), { status: 200 }))
+      );
+      globalThis.fetch = fetchMock as unknown as typeof fetch;
+      const copyToClipboard = mock(() => Promise.resolve(true));
+      const recordTranscriptionStats = mock(() => Promise.resolve(true));
+      window.electronAPI = createMockElectronAPI({
+        copyToClipboard,
+        recordTranscriptionStats,
+        getSettings: mock(() => Promise.resolve({
+          ...defaultSettings,
+          apiKey: '',
+          openRouterApiKey: 'or-test-key',
+          openAiApiKey: 'sk-test-key',
+          model: 'openai:gpt-6.3-astra',
+        })),
+      });
+
+      let recorderPort: { onmessage: ((event: MessageEvent) => void) | null } | null = null;
+      globals.AudioWorkletNode = mock(() => {
+        const node = createMockAudioWorkletNode();
+        node.port = { onmessage: null };
+        recorderPort = node.port;
+        return node;
+      });
+
+      await act(async () => {
+        render(<App />);
+      });
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: /start recording/i }));
+      });
+      await waitFor(() => {
+        expect(screen.getByRole('button', { name: /stop recording/i })).toBeDefined();
+      });
+
+      await act(async () => {
+        recorderPort!.onmessage?.({
+          data: { type: 'audio', data: new Float32Array(1600).fill(0.1) },
+        } as MessageEvent);
+        await new Promise((resolve) => setTimeout(resolve, 300));
+      });
+
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: /stop recording/i }));
+      });
+
+      await waitFor(() => {
+        expect(copyToClipboard).toHaveBeenCalledWith('kubectl get pods', true);
+      }, { timeout: 5000 });
+
+      const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+      expect(url).toBe('https://api.openai.com/v1/responses');
+      expect((init.headers as Record<string, string>).Authorization).toBe('Bearer sk-test-key');
+      const body = JSON.parse(init.body as string);
+      expect(body.model).toBe('gpt-6.3-astra');
+      expect(body.reasoning).toEqual({ effort: 'low' });
+      // base64 "RIFF" header — the payload is a real WAV, not webm
+      expect(body.input[0].content[1].audio_url.startsWith('data:audio/wav;base64,UklGR')).toBe(true);
+
+      await waitFor(() => {
+        expect(recordTranscriptionStats).toHaveBeenCalled();
+      });
+      const [, , usage] = recordTranscriptionStats.mock.calls[0] as unknown as [string, number, Record<string, unknown>];
+      expect(usage).toEqual({
+        model: 'openai:gpt-6.3-astra',
+        costUsd: (438 * 8 + 41 * 40) / 1e6,
+        costEstimated: true,
+        promptTokens: 438,
+        completionTokens: 41,
+        generationId: 'resp_abc',
       });
     }, 15000);
   });
