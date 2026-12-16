@@ -66,6 +66,7 @@ describe('buildOpenRouterRequestBody', () => {
       reasoning: { effort: 'low' },
       max_tokens: 16384,
       stream: false,
+      prompt_cache_options: { mode: 'explicit' },
     });
   });
 

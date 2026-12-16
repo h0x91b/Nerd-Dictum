@@ -119,6 +119,7 @@ const DEFAULT_HOTKEY = 'CommandOrControl+Shift+R';
 const DEFAULT_SETTINGS: AppSettings = {
   apiKey: '',
   openRouterApiKey: '',
+  openAiApiKey: '',
   model: 'gemini-3.1-flash-lite',
   languages: ['en', 'he'],
   speechDomain: 'programming',
@@ -1359,6 +1360,7 @@ ipcMain.handle('get-settings', () => {
   return {
     apiKey: appSettings.apiKey || process.env.GEMINI_API_KEY || '',
     openRouterApiKey: appSettings.openRouterApiKey || process.env.OPENROUTER_API_KEY || '',
+    openAiApiKey: appSettings.openAiApiKey || process.env.OPENAI_API_KEY || '',
     model: appSettings.model || process.env.GEMINI_MODEL || 'gemini-3.1-flash-lite',
     languages: appSettings.languages,
     speechDomain: appSettings.speechDomain,

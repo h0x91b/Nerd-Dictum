@@ -174,8 +174,11 @@ export function StatsPage() {
           <span className="stats-row-value">{stats.mostActiveDay}</span>
         </div>
         <div className="stats-row">
-          <span className="stats-row-label" title="Exact cost reported by OpenRouter. Gemini requests are not priced.">
-            API spend (OpenRouter)
+          <span
+            className="stats-row-label"
+            title="OpenRouter: exact cost it reports. OpenAI: computed from token usage and OpenAI's price list. Gemini requests are not priced."
+          >
+            API spend (OpenRouter + OpenAI)
           </span>
           <span className="stats-row-value">{formatUsd(stats.totalCostUsd ?? 0)}</span>
         </div>
