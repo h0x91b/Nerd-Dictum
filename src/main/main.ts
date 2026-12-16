@@ -14,6 +14,7 @@ import { saveFailedRecording, FAILED_RECORDINGS_DIR_NAME } from './failed-record
 import type { AppSettings, TranscriptionUsage } from '../shared/types';
 import { expandWithinWorkArea, collapseBounds, WIDGET_SIZE, WIDGET_EXPANDED_SIZE } from './widget-bounds';
 import type { Rect } from './widget-bounds';
+import { buildWidgetMenuTemplate } from './widget-menu';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -800,23 +801,27 @@ function updateTrayMenu() {
     { type: 'separator' },
     {
       label: 'Quit',
-      click: () => {
-        (app as any).isQuitting = true;
-        // Destroy tray first to prevent menu callbacks
-        if (tray) {
-          tray.destroy();
-          tray = null;
-        }
-        // Close all windows explicitly
-        BrowserWindow.getAllWindows().forEach(win => {
-          win.destroy();
-        });
-        app.quit();
-      },
+      click: () => quitApp('tray'),
     },
   ]);
 
   tray.setContextMenu(contextMenu);
+}
+
+// Shared by the tray menu and the widget ⋮ menu so both quit the same way
+function quitApp(source: string) {
+  log(`[Quit] Requested from ${source}`);
+  (app as any).isQuitting = true;
+  // Destroy tray first to prevent menu callbacks
+  if (tray) {
+    tray.destroy();
+    tray = null;
+  }
+  // Close all windows explicitly
+  BrowserWindow.getAllWindows().forEach(win => {
+    win.destroy();
+  });
+  app.quit();
 }
 
 // Track currently registered hotkey for re-registration
@@ -1477,16 +1482,19 @@ ipcMain.handle('widget-show-menu', () => {
   if (!mainWindow || mainWindow.isDestroyed()) return false;
   const hotkey = formatHotkeyForDisplay(appSettings.hotkey || DEFAULT_HOTKEY);
   const version = getDisplayVersion();
-  const menu = Menu.buildFromTemplate([
-    { label: `Record / stop: ${hotkey}`, enabled: false },
-    { type: 'separator' },
-    { label: 'Settings…', click: () => createSettingsWindow() },
-    { label: 'Statistics…', click: () => createStatsWindow() },
-    { label: 'Hide Widget…', click: () => createHideWindow() },
-    { label: 'Help / About…', click: () => createInfoWindow() },
-    { type: 'separator' },
-    { label: `Nerd Dictum ${version === 'dev' ? 'dev' : `v${version}`}`, enabled: false },
-  ]);
+  const menu = Menu.buildFromTemplate(
+    buildWidgetMenuTemplate({
+      hotkey,
+      version,
+      actions: {
+        openSettings: () => createSettingsWindow(),
+        openStats: () => createStatsWindow(),
+        openHide: () => createHideWindow(),
+        openInfo: () => createInfoWindow(),
+        quit: () => quitApp('widget menu'),
+      },
+    }),
+  );
   menu.popup({ window: mainWindow });
   return true;
 });
