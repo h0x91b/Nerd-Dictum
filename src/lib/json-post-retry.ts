@@ -9,7 +9,7 @@
  * - the caller's AbortSignal cancels at any point (TranscriptionCancelledError)
  */
 
-import { ApiResponseError, TranscriptionCancelledError, waitForRetryDelayMs } from './gemini';
+import { ApiResponseError, ProviderName, TranscriptionCancelledError, waitForRetryDelayMs } from './gemini';
 
 const INITIAL_TIMEOUT_MS = 30000;
 const RETRY_TIMEOUT_MS = 120000;
@@ -25,12 +25,14 @@ export interface JsonPostRequest<T> {
   signal?: AbortSignal;
   /** Log prefix, e.g. '[OpenRouter]' */
   logTag: string;
+  /** Attached to HTTP errors so the user sees which provider rejected the request */
+  provider: ProviderName;
   /** Turns a 2xx JSON body into the result; a thrown error is retried like a 5xx */
   parse: (data: unknown) => T;
 }
 
 export async function postJsonWithRetry<T>(request: JsonPostRequest<T>): Promise<T> {
-  const { url, headers, body, signal: requestSignal, logTag, parse } = request;
+  const { url, headers, body, signal: requestSignal, logTag, provider, parse } = request;
   let lastError: Error | null = null;
 
   for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
@@ -58,7 +60,7 @@ export async function postJsonWithRetry<T>(request: JsonPostRequest<T>): Promise
 
         if (AUTH_ERROR_STATUSES.has(response.status)) {
           const errorBody = await response.text();
-          throw new ApiResponseError('Invalid or missing API key', response.status, errorBody);
+          throw new ApiResponseError('Invalid or missing API key', response.status, errorBody, provider);
         }
 
         if (response.status >= 400 && response.status < 500) {
@@ -73,13 +75,14 @@ export async function postJsonWithRetry<T>(request: JsonPostRequest<T>): Promise
           throw new ApiResponseError(
             message === 'Bad request' ? message : `Bad request: ${message}`,
             response.status,
-            errorBody
+            errorBody,
+            provider
           );
         }
 
         if (!response.ok) {
           const errorBody = await response.text();
-          throw new ApiResponseError(`HTTP error: ${response.status}`, response.status, errorBody);
+          throw new ApiResponseError(`HTTP error: ${response.status}`, response.status, errorBody, provider);
         }
 
         return parse(await response.json());

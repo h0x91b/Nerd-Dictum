@@ -274,6 +274,7 @@ export async function transcribeAudioOpenAi(
     body: requestBody,
     signal: options?.signal,
     logTag: '[OpenAI]',
+    provider: 'OpenAI',
     parse: (raw) => {
       const data = raw as OpenAiResponse;
       const text = extractOpenAiTranscript(data);

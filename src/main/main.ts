@@ -1,4 +1,5 @@
 import { app, BrowserWindow, ipcMain, clipboard, globalShortcut, Tray, Menu, nativeImage, screen, systemPreferences, shell, dialog, session } from 'electron';
+import { PROVIDER_CORS_URL_PATTERNS, withCorsAllowOrigin } from './provider-cors';
 import path from 'path';
 import fs from 'fs';
 import { exec } from 'child_process';
@@ -235,6 +236,12 @@ interface ErrorDetailPayload {
   message: string;
   statusCode?: number;
   responseBody?: string;
+  /** Classified error type, e.g. api_key_invalid */
+  errorType?: string;
+  /** Backend that returned the HTTP error */
+  provider?: string;
+  /** Provider's machine-readable error code */
+  errorCode?: string;
   /** Absolute path to the recording that failed, when it could be saved */
   audioFilePath?: string;
   audioFileName?: string;
@@ -1156,6 +1163,12 @@ app.whenReady().then(() => {
     callback(true);
   });
 
+  // Let the renderer read provider error responses that omit CORS headers
+  // (OpenAI's 401), instead of fetch failing as a fake network error.
+  session.defaultSession.webRequest.onHeadersReceived({ urls: PROVIDER_CORS_URL_PATTERNS }, (details, callback) => {
+    callback({ responseHeaders: withCorsAllowOrigin(details.responseHeaders) });
+  });
+
   // Initialize analytics, track app start, and start hourly heartbeat
   initAnalytics(app.getVersion());
   trackEvent('app_start');
@@ -1622,6 +1635,14 @@ ipcMain.handle('record-transcription-stats', (
 
 // Error detail window handlers
 ipcMain.handle('open-error-detail-window', (_event, detail: ErrorDetailPayload) => {
+  // Status and provider code only — the response body can echo a masked key
+  log('[Transcribe] Failed', {
+    message: detail.message,
+    errorType: detail.errorType,
+    provider: detail.provider,
+    statusCode: detail.statusCode,
+    errorCode: detail.errorCode,
+  });
   pendingErrorDetail = detail;
   createErrorDetailWindow();
   return true;

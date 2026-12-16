@@ -1,5 +1,5 @@
 import { describe, it, expect, mock, afterEach } from 'bun:test';
-import { buildPrompt, TranscriptionCancelledError } from './gemini';
+import { ApiResponseError, buildPrompt, TranscriptionCancelledError } from './gemini';
 import { buildOpenAiModelPrompt } from './openai-audio-request';
 import { buildOpenRouterPrompt } from './openrouter-prompt';
 import {
@@ -275,6 +275,17 @@ describe('transcribeAudioOpenAi', () => {
 
     await expect(transcribeAudioOpenAi('QUJD', 'bad', ASTRA)).rejects.toThrow('Invalid or missing API key');
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('tags HTTP errors with the OpenAI provider', async () => {
+    globalThis.fetch = mock(() =>
+      Promise.resolve(new Response('{"error":{"code":"invalid_api_key"}}', { status: 401 }))
+    ) as unknown as typeof fetch;
+
+    const error = await transcribeAudioOpenAi('QUJD', 'bad', ASTRA).catch((e) => e);
+    expect(error).toBeInstanceOf(ApiResponseError);
+    expect((error as ApiResponseError).provider).toBe('OpenAI');
+    expect((error as ApiResponseError).statusCode).toBe(401);
   });
 
   it('does not retry a 400 and keeps the provider message', async () => {

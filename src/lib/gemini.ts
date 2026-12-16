@@ -96,15 +96,20 @@ export class TranscriptionCancelledError extends Error {
   }
 }
 
+/** Which backend answered — shown in error messages ("Invalid OpenAI API key"). */
+export type ProviderName = 'Gemini' | 'OpenRouter' | 'OpenAI';
+
 export class ApiResponseError extends Error {
   responseBody: string;
   statusCode: number;
+  provider?: ProviderName;
 
-  constructor(message: string, statusCode: number, responseBody: string) {
+  constructor(message: string, statusCode: number, responseBody: string, provider?: ProviderName) {
     super(message);
     this.name = 'ApiResponseError';
     this.statusCode = statusCode;
     this.responseBody = responseBody;
+    this.provider = provider;
   }
 }
 
@@ -405,7 +410,7 @@ export async function transcribeAudio(
 
         if (AUTH_ERROR_STATUSES.has(response.status)) {
           const body = await response.text();
-          throw new ApiResponseError('Invalid or missing API key', response.status, body);
+          throw new ApiResponseError('Invalid or missing API key', response.status, body, 'Gemini');
         }
 
         if (
@@ -420,12 +425,12 @@ export async function transcribeAudio(
           } catch {
             // Response is not JSON (e.g. HTML error page) — keep raw body
           }
-          throw new ApiResponseError(message, response.status, body);
+          throw new ApiResponseError(message, response.status, body, 'Gemini');
         }
 
         if (!response.ok) {
           const body = await response.text();
-          throw new ApiResponseError(`HTTP error: ${response.status}`, response.status, body);
+          throw new ApiResponseError(`HTTP error: ${response.status}`, response.status, body, 'Gemini');
         }
 
         const data: GeminiResponse = await response.json();

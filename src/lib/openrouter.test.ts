@@ -1,5 +1,5 @@
 import { describe, it, expect, mock, afterEach } from 'bun:test';
-import { buildPrompt, TranscriptionCancelledError } from './gemini';
+import { ApiResponseError, buildPrompt, TranscriptionCancelledError } from './gemini';
 import { buildOpenRouterPrompt } from './openrouter-prompt';
 import {
   audioFormatForMimeType,
@@ -179,6 +179,17 @@ describe('transcribeAudioOpenRouter', () => {
 
     await expect(transcribeAudioOpenRouter('QUJD', 'bad', ASTRA)).rejects.toThrow('Invalid or missing API key');
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('tags HTTP errors with the OpenRouter provider', async () => {
+    globalThis.fetch = mock(() =>
+      Promise.resolve(jsonResponse({ error: { message: 'Insufficient credits', code: 402 } }, 402))
+    ) as unknown as typeof fetch;
+
+    const error = await transcribeAudioOpenRouter('QUJD', 'k', ASTRA).catch((e) => e);
+    expect(error).toBeInstanceOf(ApiResponseError);
+    expect((error as ApiResponseError).provider).toBe('OpenRouter');
+    expect((error as ApiResponseError).statusCode).toBe(402);
   });
 
   it('does not retry a 400 and keeps the provider message', async () => {
