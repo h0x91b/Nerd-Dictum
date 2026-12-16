@@ -1,12 +1,14 @@
 import { defineConfig } from 'vite';
-import react from '@vitejs/plugin-react';
 import { resolve } from 'path';
 
 // Dev server port - configurable via VITE_PORT env var (default: 12000)
 const DEV_PORT = parseInt(process.env.VITE_PORT || '12000', 10);
 
 export default defineConfig({
-  plugins: [react()],
+  // Vite's built-in esbuild compiles JSX with React's automatic runtime, so no
+  // Babel-based React plugin is needed. Trade-off: no React Fast Refresh in
+  // `bun run dev`; an edit reloads the page instead of keeping component state.
+  esbuild: { jsx: 'automatic' },
   root: 'src/renderer',
   base: './',
   publicDir: 'public',

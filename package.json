@@ -11,7 +11,7 @@
   "license": "MIT",
   "scripts": {
     "start": "electron .",
-    "dev": "bun run build:main && bun run build:preload && concurrently --kill-others --success first \"vite\" \"wait-on http://localhost:${VITE_PORT:-12000} && NODE_ENV=development electron .\"",
+    "dev": "bun run build:main && bun run build:preload && bun scripts/dev.ts",
     "dev:mac:build": "bun run build && ./node_modules/.bin/electron-builder --mac dir -c.mac.identity=null",
     "dev:mac:stop": "bun run scripts/stop-app.ts",
     "dev:mac": "bun run dev:mac:stop && mkdir -p .dev3/tmp && touch .dev3/tmp/dev-mac.stdout.log .dev3/tmp/dev-mac.stderr.log && trap 'bun run dev:mac:stop' EXIT INT TERM && open -W -n --env LOCAL_DEV_BUILD=true --stdout .dev3/tmp/dev-mac.stdout.log --stderr .dev3/tmp/dev-mac.stderr.log './release/mac-arm64/Nerd Dictum.app'",
@@ -105,23 +105,16 @@
     "@types/bun": "latest",
     "@types/react": "^19.2.7",
     "@types/react-dom": "^19.2.3",
-    "@vitejs/plugin-react": "^5.1.2",
-    "concurrently": "^9.2.1",
     "electron": "^42.0.1",
     "electron-builder": "^26.4.0",
-    "happy-dom": "^21.0.4",
-    "typescript": "^5.0.0",
-    "vite": "^7.3.0",
-    "wait-on": "^9.0.3"
-  },
-  "dependencies": {
     "electron-log": "^5.4.3",
     "electron-updater": "^6.7.3",
     "react": "^19.2.3",
-    "react-dom": "^19.2.3"
+    "react-dom": "^19.2.3",
+    "typescript": "^5.0.0",
+    "vite": "^7.3.0"
   },
   "overrides": {
-    "shell-quote": "^1.8.4",
     "@electron/asar": "^4.3.4",
     "@electron/universal": "^3.0.6",
     "glob": "^14.0.6",
