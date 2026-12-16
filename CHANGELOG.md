@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-16
+
+[2026-12-16] Security — Force `semver` to ^7.8.6 via top-level `overrides` to clear CVE-2026-137201 (MEDIUM, ReDoS in range parsing), which failed the `Block merge on Trivy findings` gate on every PR. Trivy flagged the transitive `semver` 7.7.4 (fixed in 7.8.6; also 6.3.2 / 5.7.3 for older lines). Bun only honours top-level overrides, so this collapses every copy onto 7.8.6, including the `semver@^6` used by `@babel/core`, `@babel/helper-compilation-targets` and `@electron/get` and the `^5` used by `tiny-async-pool`. Those consumers call only `satisfies`, `lt`, `gt`, `valid`, `parse` and `intersects`, which behave the same in 7.x. Tests and `bun run build` (which runs Babel through `@vitejs/plugin-react`) pass.
+
 ## 2026-12-15
 
 [2026-12-15] Feature — Track what transcription costs. Each OpenRouter response's exact `usage.cost` (USD), token counts and generation id now flow from `transcribe()` through the `record-transcription-stats` IPC into `stats.json` (`totalCostUsd`, per-day `costUsd`), and every request writes one `[Cost] <model>: $0.005256 (527 in / 26 out tokens) gen-…` line to `main.log`. The Stats window shows **API spend (OpenRouter)** and **API spend today**. Gemini responses carry no price, so they are logged as `cost n/a` and do not change the spend; older stats files without the new fields load as $0. Measured: a ~6 s dictation on GPT-6.3 Astra costs about $0.005.
