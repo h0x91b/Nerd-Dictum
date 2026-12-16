@@ -64,7 +64,7 @@ const SPEAKER_PERSPECTIVE_INSTRUCTION = [
 ].join(' ');
 
 // Default keywords always included in prompts
-const DEFAULT_KEYWORDS = `CLAUDE.md = Cloud MD
+export const DEFAULT_KEYWORDS = `CLAUDE.md = Cloud MD
 WIX = vix`;
 
 const INITIAL_TIMEOUT_MS = 30000; // 30 seconds for first attempt
@@ -128,12 +128,12 @@ interface GeminiResponse {
   };
 }
 
-interface CustomKeywordEntry {
+export interface CustomKeywordEntry {
   term: string;
   aliases: string[];
 }
 
-function parseCustomKeywords(customKeywords?: string): CustomKeywordEntry[] {
+export function parseCustomKeywords(customKeywords?: string): CustomKeywordEntry[] {
   if (!customKeywords) {
     return [];
   }

@@ -1,5 +1,6 @@
 import { describe, it, expect, mock, afterEach } from 'bun:test';
 import { buildPrompt, TranscriptionCancelledError } from './gemini';
+import { buildOpenRouterPrompt } from './openrouter-prompt';
 import {
   audioFormatForMimeType,
   buildOpenRouterRequestBody,
@@ -140,7 +141,7 @@ describe('transcribeAudioOpenRouter', () => {
     globalThis.fetch = originalFetch;
   });
 
-  it('posts to chat completions with bearer auth and the shared Gemini prompt', async () => {
+  it('posts to chat completions with bearer auth and the compact OpenRouter prompt', async () => {
     const fetchMock = mock(() =>
       Promise.resolve(jsonResponse({
         id: 'gen-123',
@@ -166,7 +167,8 @@ describe('transcribeAudioOpenRouter', () => {
     expect(url).toBe(OPENROUTER_CHAT_COMPLETIONS_URL);
     expect((init.headers as Record<string, string>).Authorization).toBe('Bearer or-key');
     const body = JSON.parse(init.body as string);
-    expect(body.messages[0].content[0].text).toBe(buildPrompt(options));
+    expect(body.messages[0].content[0].text).toBe(buildOpenRouterPrompt(options));
+    expect(body.messages[0].content[0].text).not.toBe(buildPrompt(options));
     expect(body.reasoning).toEqual({ effort: 'low' });
   });
 
