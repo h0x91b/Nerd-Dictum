@@ -1,5 +1,5 @@
 import { describe, it, expect, mock, beforeEach, afterEach } from 'bun:test';
-import { transcribeAudio, TranscriptionCancelledError } from './gemini';
+import { ApiResponseError, transcribeAudio, TranscriptionCancelledError } from './gemini';
 
 describe('transcribeAudio', () => {
   const originalFetch = globalThis.fetch;
@@ -45,6 +45,20 @@ describe('transcribeAudio', () => {
     await expect(transcribeAudio('base64audio', 'invalid-key')).rejects.toThrow(
       'Invalid or missing API key'
     );
+  });
+
+  it('tags HTTP errors with the Gemini provider', async () => {
+    globalThis.fetch = mock(() =>
+      Promise.resolve({
+        ok: false,
+        status: 400,
+        text: () => Promise.resolve(JSON.stringify({ error: { message: 'API key not valid. Please pass a valid API key.' } })),
+      } as Response)
+    ) as unknown as typeof fetch;
+
+    const error = await transcribeAudio('base64audio', 'invalid-key').catch((e) => e);
+    expect(error).toBeInstanceOf(ApiResponseError);
+    expect((error as ApiResponseError).provider).toBe('Gemini');
   });
 
   it('should throw on empty response', async () => {

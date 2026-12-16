@@ -2,7 +2,7 @@
  * Error classification and user-friendly message generation
  */
 
-import { ApiResponseError } from './gemini';
+import { ApiResponseError, ProviderName } from './gemini';
 
 export type ErrorType =
   | 'microphone_permission'
@@ -11,6 +11,8 @@ export type ErrorType =
   | 'recording_too_long'
   | 'api_key_missing'
   | 'api_key_invalid'
+  | 'insufficient_credits'
+  | 'rate_limited'
   | 'network_error'
   | 'api_error'
   | 'timeout'
@@ -24,6 +26,80 @@ export interface ClassifiedError {
   responseBody?: string;
   /** HTTP status code when available */
   statusCode?: number;
+  /** Backend that returned the HTTP error */
+  provider?: ProviderName;
+  /** Provider's machine-readable error code (e.g. invalid_api_key, API_KEY_INVALID) */
+  errorCode?: string;
+}
+
+/**
+ * Pull the provider's error code out of a JSON error body. Shapes seen live:
+ * OpenAI  {"error":{"code":"invalid_api_key","type":"invalid_request_error"}}
+ * OpenRouter {"error":{"code":401,"message":"..."}}
+ * Gemini  {"error":{"code":400,"status":"INVALID_ARGUMENT","details":[{"reason":"API_KEY_INVALID"}]}}
+ */
+export function extractProviderErrorCode(responseBody: string | undefined): string | undefined {
+  if (!responseBody) return undefined;
+  try {
+    const error = JSON.parse(responseBody)?.error;
+    if (!error || typeof error !== 'object') return undefined;
+    const reason = Array.isArray(error.details)
+      ? error.details.find((d: { reason?: unknown }) => typeof d?.reason === 'string')?.reason
+      : undefined;
+    if (reason) return reason;
+    if (typeof error.code === 'string' && error.code) return error.code;
+    if (typeof error.status === 'string' && error.status) return error.status;
+    if (typeof error.type === 'string' && error.type) return error.type;
+    if (typeof error.code === 'number') return String(error.code);
+  } catch {
+    // Not JSON (HTML error page etc.)
+  }
+  return undefined;
+}
+
+const INSUFFICIENT_CREDIT_CODES = new Set(['insufficient_quota', 'insufficient_credits']);
+
+/**
+ * Status-driven classification for HTTP errors from a provider. Returns
+ * undefined for statuses the message-based rules below handle (400, 5xx).
+ */
+function classifyApiResponseError(error: ApiResponseError): ClassifiedError | undefined {
+  const { statusCode, provider } = error;
+  const errorCode = extractProviderErrorCode(error.responseBody);
+  const details = { responseBody: error.responseBody, statusCode, provider, errorCode };
+  const providerPrefix = provider ? `${provider} ` : '';
+  const message = error.message.toLowerCase();
+
+  const isInvalidKey =
+    statusCode === 401 ||
+    statusCode === 403 ||
+    errorCode === 'API_KEY_INVALID' ||
+    errorCode === 'invalid_api_key' ||
+    ((message.includes('invalid') || message.includes('not valid')) && message.includes('api key'));
+  if (isInvalidKey) {
+    return { type: 'api_key_invalid', message: `Invalid ${providerPrefix}API key`, isRetryable: false, ...details };
+  }
+
+  // OpenAI reports an empty balance as 429 insufficient_quota, OpenRouter as 402
+  if (statusCode === 402 || (errorCode && INSUFFICIENT_CREDIT_CODES.has(errorCode))) {
+    return {
+      type: 'insufficient_credits',
+      message: `Out of ${providerPrefix}credits - top up balance`,
+      isRetryable: false,
+      ...details,
+    };
+  }
+
+  if (statusCode === 429) {
+    return {
+      type: 'rate_limited',
+      message: provider ? `${provider} rate limit - wait and retry` : 'Rate limit - wait and retry',
+      isRetryable: true,
+      ...details,
+    };
+  }
+
+  return undefined;
 }
 
 /**
@@ -32,8 +108,18 @@ export interface ClassifiedError {
 export function classifyError(error: unknown): ClassifiedError {
   // Extract API response details if available
   const apiDetails = error instanceof ApiResponseError
-    ? { responseBody: error.responseBody, statusCode: error.statusCode }
+    ? {
+        responseBody: error.responseBody,
+        statusCode: error.statusCode,
+        provider: error.provider,
+        errorCode: extractProviderErrorCode(error.responseBody),
+      }
     : undefined;
+
+  if (error instanceof ApiResponseError) {
+    const classified = classifyApiResponseError(error);
+    if (classified) return classified;
+  }
 
   if (error instanceof Error) {
     const message = error.message.toLowerCase();

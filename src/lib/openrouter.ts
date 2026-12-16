@@ -168,6 +168,7 @@ export async function transcribeAudioOpenRouter(
     body: requestBody,
     signal: options?.signal,
     logTag: '[OpenRouter]',
+    provider: 'OpenRouter',
     parse: (raw) => {
       const data = raw as OpenRouterResponse;
       const text = extractOpenRouterTranscript(data);

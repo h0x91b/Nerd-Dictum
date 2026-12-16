@@ -7,6 +7,12 @@ export interface ErrorDetail {
   message: string;
   statusCode?: number;
   responseBody?: string;
+  /** Classified error type, e.g. api_key_invalid — logged by main */
+  errorType?: string;
+  /** Backend that returned the HTTP error */
+  provider?: string;
+  /** Provider's machine-readable error code (never the key) */
+  errorCode?: string;
   /** Absolute path to the saved recording that failed, when it could be saved */
   audioFilePath?: string;
   audioFileName?: string;

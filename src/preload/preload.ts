@@ -59,6 +59,9 @@ contextBridge.exposeInMainWorld('electronAPI', {
     message: string;
     statusCode?: number;
     responseBody?: string;
+    errorType?: string;
+    provider?: string;
+    errorCode?: string;
     audioFilePath?: string;
     audioFileName?: string;
     audioSizeBytes?: number;

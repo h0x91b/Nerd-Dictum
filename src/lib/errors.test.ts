@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'bun:test';
 import { classifyError, ErrorType } from './errors';
+import { ApiResponseError } from './gemini';
 
 describe('classifyError', () => {
   describe('microphone errors', () => {
@@ -299,6 +300,113 @@ describe('classifyError', () => {
       const result = classifyError(error);
 
       expect(result.isRetryable).toBe(true);
+    });
+  });
+
+  describe('provider HTTP errors', () => {
+    const body = (error: Record<string, unknown>) => JSON.stringify({ error });
+
+    it('names the provider when its API key is rejected with 401', () => {
+      const error = new ApiResponseError(
+        'Invalid or missing API key',
+        401,
+        body({ message: 'Incorrect API key provided: sk-bo****ting.', type: 'invalid_request_error', code: 'invalid_api_key' }),
+        'OpenAI'
+      );
+      const result = classifyError(error);
+
+      expect(result.type).toBe('api_key_invalid');
+      expect(result.message).toBe('Invalid OpenAI API key');
+      expect(result.isRetryable).toBe(false);
+      expect(result.statusCode).toBe(401);
+      expect(result.provider).toBe('OpenAI');
+      expect(result.errorCode).toBe('invalid_api_key');
+    });
+
+    it('names the provider when its API key is rejected with 403', () => {
+      const error = new ApiResponseError('Invalid or missing API key', 403, body({ message: 'Forbidden', code: 403 }), 'OpenRouter');
+      const result = classifyError(error);
+
+      expect(result.type).toBe('api_key_invalid');
+      expect(result.message).toBe('Invalid OpenRouter API key');
+      expect(result.errorCode).toBe('403');
+    });
+
+    it('treats a Gemini 400 API_KEY_INVALID as an invalid Gemini key', () => {
+      const error = new ApiResponseError(
+        'API key not valid. Please pass a valid API key.',
+        400,
+        body({
+          code: 400,
+          message: 'API key not valid. Please pass a valid API key.',
+          status: 'INVALID_ARGUMENT',
+          details: [{ '@type': 'type.googleapis.com/google.rpc.ErrorInfo', reason: 'API_KEY_INVALID' }],
+        }),
+        'Gemini'
+      );
+      const result = classifyError(error);
+
+      expect(result.type).toBe('api_key_invalid');
+      expect(result.message).toBe('Invalid Gemini API key');
+      expect(result.errorCode).toBe('API_KEY_INVALID');
+    });
+
+    it('keeps the generic message when the provider is unknown', () => {
+      const result = classifyError(new ApiResponseError('Invalid or missing API key', 401, ''));
+
+      expect(result.type).toBe('api_key_invalid');
+      expect(result.message).toBe('Invalid API key');
+    });
+
+    it('reports 402 as out of credits', () => {
+      const error = new ApiResponseError(
+        'Bad request: Insufficient credits',
+        402,
+        body({ message: 'Insufficient credits. Add more using https://openrouter.ai/settings/credits', code: 402 }),
+        'OpenRouter'
+      );
+      const result = classifyError(error);
+
+      expect(result.type).toBe('insufficient_credits');
+      expect(result.message).toBe('Out of OpenRouter credits - top up balance');
+      expect(result.isRetryable).toBe(false);
+    });
+
+    it('reports OpenAI 429 insufficient_quota as out of credits, not a rate limit', () => {
+      const error = new ApiResponseError(
+        'Bad request: You exceeded your current quota',
+        429,
+        body({ message: 'You exceeded your current quota, please check your plan and billing details.', type: 'insufficient_quota', code: 'insufficient_quota' }),
+        'OpenAI'
+      );
+      const result = classifyError(error);
+
+      expect(result.type).toBe('insufficient_credits');
+      expect(result.message).toBe('Out of OpenAI credits - top up balance');
+      expect(result.errorCode).toBe('insufficient_quota');
+    });
+
+    it('reports other 429s as a rate limit', () => {
+      const error = new ApiResponseError(
+        'Resource has been exhausted (e.g. check quota).',
+        429,
+        body({ code: 429, message: 'Resource has been exhausted (e.g. check quota).', status: 'RESOURCE_EXHAUSTED' }),
+        'Gemini'
+      );
+      const result = classifyError(error);
+
+      expect(result.type).toBe('rate_limited');
+      expect(result.message).toBe('Gemini rate limit - wait and retry');
+      expect(result.isRetryable).toBe(true);
+      expect(result.errorCode).toBe('RESOURCE_EXHAUSTED');
+    });
+
+    it('still reports a real fetch failure as a network error', () => {
+      const result = classifyError(new TypeError('Failed to fetch'));
+
+      expect(result.type).toBe('network_error');
+      expect(result.message).toBe('Network error - check connection');
+      expect(result.provider).toBeUndefined();
     });
   });
 });

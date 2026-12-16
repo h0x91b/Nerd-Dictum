@@ -249,6 +249,9 @@ export function App() {
         message: classified.message,
         statusCode: classified.statusCode,
         responseBody: classified.responseBody,
+        errorType: classified.type,
+        provider: classified.provider,
+        errorCode: classified.errorCode,
         ...(saved && {
           audioFilePath: saved.filePath,
           audioFileName: saved.fileName,
